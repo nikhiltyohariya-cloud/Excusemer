@@ -1,0 +1,6 @@
+{
+  "name": "CBSE Class 12 PYQ Board Papers, Study Notes & Quick Capsules (2027)",
+  "description": "Complete CBSE Class 12 Board Exam 2027 preparation platform featuring authentic PYQ board papers, timed exam arena with section-capped analytics, topper-format study notes, and rapid revision quick capsules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
