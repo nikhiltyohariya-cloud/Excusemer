@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+dev-dist/
+.aistudio/
+android/
+release-output/
+public/assets/aistudio/

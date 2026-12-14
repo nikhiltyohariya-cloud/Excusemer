@@ -1,0 +1,92 @@
+name: Build Android APK & Publish Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Scaffold & sync Capacitor Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply CBSE 12 Prep Android launcher icons
+        run: |
+          for dir in android/app/src/main/res/mipmap-*; do
+            if [ -d "$dir" ]; then
+              cp -f public/pwa-512x512.png "$dir/ic_launcher.png" 2>/dev/null || true
+              cp -f public/pwa-512x512.png "$dir/ic_launcher_round.png" 2>/dev/null || true
+              cp -f public/pwa-maskable-512x512.png "$dir/ic_launcher_foreground.png" 2>/dev/null || true
+            fi
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare named APK file
+        run: |
+          mkdir -p release-output
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-output/CBSE-Class-12-Prep-2027.apk
+          ls -lh release-output/CBSE-Class-12-Prep-2027.apk
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CBSE-Class-12-Prep-2027-APK
+          path: release-output/CBSE-Class-12-Prep-2027.apk
+
+      - name: Publish GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: CBSE Class 12 Prep 2027 (v1.0.${{ github.run_number }})
+          make_latest: true
+          body: |
+            ### CBSE Class 12 Arts — Board Prep 2027 (Android APK)
+
+            Download **`CBSE-Class-12-Prep-2027.apk`** below and install it on your Android device for full offline access to:
+            - **Study Progress & Score Dashboard** (Live Study Rating, Chart.js analytics, Chapter Tracker)
+            - **Day-Wise 60-Day Board Study Planner** (2026–27 NCERT Syllabus + 2-Hour Focus Timer)
+            - **Study Timer** (Pomodoro, Countdown, Stopwatch, Fullscreen Focus Mode & Subject Breakdown)
+            - **PYQ Board Papers & Chapter-Wise Test Arena** (All 5 Core Arts Subjects + Mega Mock)
+            - **Topper-Format Study Notes & Quick Capsules** (with A4 PDF Export)
+          files: |
+            release-output/CBSE-Class-12-Prep-2027.apk

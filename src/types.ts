@@ -1,7 +1,7 @@
 export type SubjectId = 'pe' | 'geo' | 'eng' | 'pol' | 'his' | 'mega';
 export type CoreSubjectId = Exclude<SubjectId, 'mega'>;
 
-export type WorkspaceTab = 'dashboard' | 'planner' | 'papers' | 'notes' | 'capsules';
+export type WorkspaceTab = 'dashboard' | 'planner' | 'timer' | 'papers' | 'notes' | 'capsules';
 export type ExamMode = 'board' | 'practice';
 export type ExamScope = 'full' | 'mcq' | 'subjective';
 

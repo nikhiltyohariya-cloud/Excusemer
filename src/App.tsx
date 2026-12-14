@@ -51,10 +51,13 @@ import {
 } from './components/shared/StudyPdfExportModal';
 import { PWAInstallButton } from './components/shared/PWAInstallButton';
 import { OfflineIndicator } from './components/shared/OfflineIndicator';
+import { PomodoroTimerWidget } from './components/shared/PomodoroTimerWidget';
+import { StudyTimerWorkspace } from './components/timer/StudyTimerWorkspace';
+import { StudyTimerProvider } from './context/StudyTimerContext';
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
-  const [workspace, setWorkspace] = useState<WorkspaceTab>('dashboard');
+  const [workspace, setWorkspace] = useState<WorkspaceTab>('timer');
 
   // Persistent state (localStorage)
   const [plannerState, setPlannerState] = useState<PlannerState>(() =>
@@ -433,10 +436,11 @@ export default function App() {
   const isPrintModalOpen = Boolean(bookletTarget || pdfExportPreset);
 
   return (
+    <StudyTimerProvider>
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
       {/* Top Bar — Strict 3-Zone Contract */}
       <header className="no-print sticky top-0 z-40 h-16 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6 sm:gap-8">
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-6">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
@@ -446,15 +450,16 @@ export default function App() {
             CBSE Class 12 · 2027
           </button>
 
-          {/* Zone 2: Clean Single-Line Navigation Links (Strict 5-Link Top Bar Contract) */}
+          {/* Zone 2: Clean Single-Line Navigation Links */}
           <nav
             aria-label="Primary workspaces"
-            className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium"
+            className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-medium"
           >
             {(
               [
                 { id: 'dashboard', label: 'Dashboard' },
                 { id: 'planner', label: 'Study Planner' },
+                { id: 'timer', label: 'Study Timer' },
                 { id: 'papers', label: 'Board Papers' },
                 { id: 'notes', label: 'Study Notes' },
                 { id: 'capsules', label: 'Quick Capsules' },
@@ -512,6 +517,7 @@ export default function App() {
           [
             { id: 'dashboard', label: 'Dashboard' },
             { id: 'planner', label: 'Study Planner' },
+            { id: 'timer', label: 'Study Timer' },
             { id: 'papers', label: 'Board Papers' },
             { id: 'notes', label: 'Study Notes' },
             { id: 'capsules', label: 'Quick Capsules' },
@@ -568,6 +574,8 @@ export default function App() {
             setState={setPlannerState}
           />
         )}
+
+        {workspace === 'timer' && <StudyTimerWorkspace />}
 
         {workspace === 'papers' && (
           <>
@@ -698,7 +706,12 @@ export default function App() {
           }}
         />
       )}
+      <PomodoroTimerWidget
+        hidden={workspace === 'timer' || Boolean(activeExam)}
+        onOpenFullTimer={() => navigateWorkspace('timer')}
+      />
       <OfflineIndicator />
     </div>
+    </StudyTimerProvider>
   );
 }
