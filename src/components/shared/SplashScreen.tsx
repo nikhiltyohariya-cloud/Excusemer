@@ -45,7 +45,7 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
           {!imgError ? (
             <img
               src="/logo-square.png"
-              alt="VENI•VIDI•VECI emblem"
+              alt="VENI•VIDI•VICI emblem"
               referrerPolicy="no-referrer"
               onError={() => setImgError(true)}
               className="w-full h-full object-cover"
@@ -65,11 +65,11 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
 
         {/* Brand Title in Serif Gold Typography */}
         <h1 className="mt-7 font-display text-2xl sm:text-3xl font-bold tracking-[0.22em] text-[#E5C158]">
-          VENI•VIDI•VECI
+          VENI•VIDI•VICI
         </h1>
 
         <p className="mt-2.5 text-xs tracking-wide text-[#D5BFA8]">
-          CBSE Class 12 Arts · Pre-Board 2 &amp; Boards 2027
+          CBSE Class 12 · Board Exams 2027
         </p>
 
         {/* Subtle Hairline Gold Divider */}

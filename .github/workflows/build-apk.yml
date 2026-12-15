@@ -50,7 +50,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Apply VENI•VIDI•VECI Android launcher icons & native splash
+      - name: Apply VENI•VIDI•VICI Android launcher icons & native splash
         run: |
           for dir in android/app/src/main/res/mipmap-*; do
             if [ -d "$dir" ]; then
@@ -75,30 +75,29 @@ jobs:
       - name: Prepare named APK file
         run: |
           mkdir -p release-output
-          cp android/app/build/outputs/apk/debug/app-debug.apk release-output/VENI-VIDI-VECI.apk
-          ls -lh release-output/VENI-VIDI-VECI.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-output/VENI-VIDI-VICI.apk
+          ls -lh release-output/VENI-VIDI-VICI.apk
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VENI-VIDI-VECI-APK
-          path: release-output/VENI-VIDI-VECI.apk
+          name: VENI-VIDI-VICI-APK
+          path: release-output/VENI-VIDI-VICI.apk
 
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: VENI•VIDI•VECI (v1.0.${{ github.run_number }})
+          name: VENI•VIDI•VICI (v1.0.${{ github.run_number }})
           make_latest: true
           body: |
-            ### VENI•VIDI•VECI — CBSE Class 12 Arts Complete Study App (Android APK)
+            ### VENI•VIDI•VICI — CBSE Class 12 Board 2027 Complete Study App (Android APK)
 
-            Download **`VENI-VIDI-VECI.apk`** below and install it on your Android device for full offline access in Royal Crimson & Burnished Gold Dark Mode (plus Light Study Mode):
-            - **Dashboard** — Full Study Rating & Chart.js Analytics + 2nd Pre-Board Countdown, Daily Progress Ring, Streak Counter & 5-Subject PYQ Tally
-            - **Study Planner** — Full 60-Day Board Planner (Dec 14 – Feb 11) + 30-Day Pre-Board 2 Sprint (Dec 15 – Jan 13) with zero History + Political Science overlap
-            - **Study Timer** — Pomodoro, Countdown, Stopwatch, Fullscreen Focus Mode & Subject Breakdown
-            - **Board Papers & Mega Mock** — 330 PYQs across all 5 Arts subjects, timed Exam Arena & section-capped scoring
-            - **Study Notes & Quick Capsules** — Topper-format NCERT notes, 3D Recall Flashcards & A4 PDF Export
-            - **English Grammar Studio** — CBSE Class 12 interactive drills, Golden Rules & Writing Format Checklists
+            Download **`VENI-VIDI-VICI.apk`** below and install it on your Android device for full offline access in Royal Crimson & Burnished Gold Dark Mode (plus Light Study Mode):
+            - **One-Time Stream Selection** — Choose **Arts**, **Commerce**, or **Science** once to unlock a dedicated, non-overlapping Board 2027 workspace
+            - **Board 2027 PYQ Papers** — 330 Arts PYQs, 205 Commerce PYQs, and 205 Science PYQs (34 curated PYQs each across Physics, Chemistry, Biology, Accountancy, Economics, Business Studies & English Core + 69 in Physical Education) with MCQs, numericals/derivations/case studies, CBSE marking schemes, chapter/year filters, and A4 PDF export
+            - **Board 2027 Study Planner** — Stream-specific Board 2027 datesheet countdowns, daily study slots, revision checklists, and PYQ trackers
+            - **Focus Timer** — 60-minute PYQ Exam Timer & 25-minute Pomodoro timer with subject breakdown
+            - **English Grammar Lab** — Shared CBSE Class 12 grammar drills, Golden Rules, and writing format checklists
           files: |
-            release-output/VENI-VIDI-VECI.apk
+            release-output/VENI-VIDI-VICI.apk

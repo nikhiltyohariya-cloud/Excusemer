@@ -22,10 +22,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'VENI•VIDI•VECI',
-          short_name: 'VENI•VIDI•VECI',
+          name: 'VENI•VIDI•VICI',
+          short_name: 'VENI•VIDI•VICI',
           description:
-            'Mobile-first CBSE Class 12 Arts Student Dashboard with Pre-Board 2 Countdown, Dec 15 – Jan 13 Planner, Subject-Wise PYQ Tally, and English Grammar Mastery.',
+            'Mobile-first CBSE Class 12 Board 2027 Dashboard with dedicated Arts, Commerce, or Science tracks, Board Previous Year Question Papers, Revision Planner, Focus Timer, and English Grammar Lab.',
           theme_color: '#2B060B',
           background_color: '#160306',
           display: 'standalone',

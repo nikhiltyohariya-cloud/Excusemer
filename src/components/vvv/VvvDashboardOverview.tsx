@@ -682,7 +682,7 @@ export function VvvDashboardOverview({
               Integrated Study Toolkit
             </h2>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              Launch full-screen board exam resources right inside VENI•VIDI•VECI
+              Launch full-screen board exam resources right inside VENI•VIDI•VICI
             </p>
           </div>
           <CheckCircle2 className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158] shrink-0" />

@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.venividiveci.cbse12',
-  appName: 'VENI•VIDI•VECI',
+  appId: 'com.venividivici.cbse12',
+  appName: 'VENI•VIDI•VICI',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

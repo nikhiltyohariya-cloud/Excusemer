@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "VENI•VIDI•VECI",
-  "short_name": "VENI•VIDI•VECI",
-  "description": "Mobile-first CBSE Class 12 Arts Student Dashboard featuring Pre-Board 2 countdown, Dec 15 – Jan 13 study planner, subject-wise PYQ tally, and English Grammar drills.",
+  "name": "VENI•VIDI•VICI",
+  "short_name": "VENI•VIDI•VICI",
+  "description": "Mobile-first CBSE Class 12 Board 2027 Dashboard with dedicated Arts, Commerce, or Science tracks, Board Previous Year Question Papers, 30-day planner, focus timer, and English Grammar Lab.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

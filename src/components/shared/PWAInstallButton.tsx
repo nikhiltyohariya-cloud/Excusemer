@@ -24,7 +24,7 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={handleClick}
-        aria-label="Install VENI•VIDI•VECI App"
+        aria-label="Install VENI•VIDI•VICI App"
         className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#2B060B] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
         <Download className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
@@ -44,7 +44,7 @@ export function PWAInstallButton() {
               <div className="flex items-center gap-3">
                 <img
                   src="/logo-square.png"
-                  alt="VENI•VIDI•VECI app icon"
+                  alt="VENI•VIDI•VICI app icon"
                   referrerPolicy="no-referrer"
                   className="w-9 h-9 rounded-lg border border-[#D4AF37]/40 object-cover shrink-0"
                 />
@@ -53,7 +53,7 @@ export function PWAInstallButton() {
                     id="pwa-install-guide-title"
                     className="font-display text-sm font-bold tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158]"
                   >
-                    VENI•VIDI•VECI
+                    VENI•VIDI•VICI
                   </h2>
                   <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
                     Install offline-ready study app · Android &amp; iOS
@@ -95,7 +95,7 @@ export function PWAInstallButton() {
                     <li>
                       Tap{' '}
                       <strong className="text-[#1F080C] dark:text-[#FBF5E9]">Add</strong> to
-                      launch VENI•VIDI•VECI full-screen offline.
+                      launch VENI•VIDI•VICI full-screen offline.
                     </li>
                   </ol>
                 </div>
@@ -133,7 +133,7 @@ export function PWAInstallButton() {
                   100% Offline &amp; APK-Ready Manifest
                 </div>
                 <p className="text-[#5C3B40] dark:text-[#D5BFA8] leading-relaxed">
-                  Your Pre-Board 2 countdown, Dec 15 – Jan 13 study planner, PYQ tallies, streaks, and English Grammar mastery stay saved locally on your device.
+                  Your Board 2027 countdown, PYQ papers, study planner, focus timer logs, streaks, and English Grammar mastery stay saved locally on your device.
                 </p>
               </div>
             </div>

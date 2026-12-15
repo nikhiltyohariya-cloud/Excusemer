@@ -1,0 +1,592 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowLeftRight,
+  BookOpenCheck,
+  CalendarDays,
+  Check,
+  FileText,
+  Flame,
+  Plus,
+  Target,
+  Timer,
+} from 'lucide-react';
+import {
+  SLOT_CHECKLIST_LABELS,
+  StreamDefinition,
+} from '../../data/multiStreamData';
+import {
+  GRAMMAR_LEARN_CARDS,
+  GRAMMAR_QUIZ_QUESTIONS,
+} from '../../data/grammarLabData';
+import {
+  computeCurrentStreak,
+  computeStreamStats,
+  getActiveDayForStream,
+  getLast7DaysActivity,
+  getSlotChecks,
+  getTodayLocalISO,
+  GrammarLabProgressState,
+  MultiStreamStreakState,
+  StreamProgressData,
+} from '../../utils/multiStreamStorage';
+
+export type AppSection = 'dashboard' | 'papers' | 'planner' | 'timer' | 'grammar';
+
+interface MultiStreamDashboardOverviewProps {
+  stream: StreamDefinition;
+  streamProgress: StreamProgressData;
+  streakState: MultiStreamStreakState;
+  grammarProgress: GrammarLabProgressState;
+  onToggleSlotCheck: (
+    dayNumber: number,
+    slotIndex: 1 | 2,
+    checkIndex: 0 | 1 | 2
+  ) => void;
+  onAdjustPyqCount: (subjectId: string, delta: number) => void;
+  onCheckInToday: () => void;
+  onNavigateSection: (section: AppSection) => void;
+  onChangeStream: () => void;
+}
+
+function getCountdownToNextExam(stream: StreamDefinition, nowMs: number) {
+  const upcoming = stream.exams
+    .map((exam) => ({
+      exam,
+      diffMs: new Date(`${exam.dateISO}T09:00:00`).getTime() - nowMs,
+    }))
+    .find((entry) => entry.diffMs > 0);
+
+  const chosen = upcoming ?? {
+    exam: stream.exams[stream.exams.length - 1],
+    diffMs: 0,
+  };
+
+  const totalSec = Math.max(0, Math.floor(chosen.diffMs / 1000));
+  return {
+    nextExam: chosen.exam,
+    finished: !upcoming,
+    days: Math.floor(totalSec / 86400),
+    hours: Math.floor((totalSec % 86400) / 3600),
+    mins: Math.floor((totalSec % 3600) / 60),
+    secs: totalSec % 60,
+  };
+}
+
+export function MultiStreamDashboardOverview({
+  stream,
+  streamProgress,
+  streakState,
+  grammarProgress,
+  onToggleSlotCheck,
+  onAdjustPyqCount,
+  onCheckInToday,
+  onNavigateSection,
+  onChangeStream,
+}: MultiStreamDashboardOverviewProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [confirmSwitchStream, setConfirmSwitchStream] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const activeStats = useMemo(
+    () => computeStreamStats(stream.id, streamProgress),
+    [stream.id, streamProgress]
+  );
+
+  const activeDay = useMemo(() => getActiveDayForStream(stream), [stream]);
+  const s1Checks = getSlotChecks(streamProgress, activeDay.dayNumber, 1);
+  const s2Checks = getSlotChecks(streamProgress, activeDay.dayNumber, 2);
+  const todayCompleted = s1Checks.filter(Boolean).length + s2Checks.filter(Boolean).length;
+  const todayPercent = Math.round((todayCompleted / 6) * 100);
+
+  const countdown = useMemo(
+    () => getCountdownToNextExam(stream, nowMs),
+    [stream, nowMs]
+  );
+
+  const currentStreak = computeCurrentStreak(streakState.activeDates);
+  const last7Days = getLast7DaysActivity(streakState.activeDates);
+  const checkedInToday = streakState.activeDates.includes(getTodayLocalISO());
+
+  // Grammar Mastery Summary
+  const grammarLearnedCount = grammarProgress.learnedRuleIds.length;
+  const grammarTotalRules = GRAMMAR_LEARN_CARDS.length;
+  const grammarMasteryPct = Math.round((grammarLearnedCount / grammarTotalRules) * 100);
+  const grammarAnswered = Object.values(grammarProgress.quizAnswers);
+  const grammarCorrect = grammarAnswered.filter((a) => a.isCorrect).length;
+  const grammarAccuracy =
+    grammarAnswered.length > 0
+      ? Math.round((grammarCorrect / grammarAnswered.length) * 100)
+      : 0;
+
+  // SVG Ring Math
+  const ringRadius = 46;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - todayPercent / 100);
+
+  return (
+    <div className="space-y-6">
+      {/* 1. Dedicated Stream Board 2027 Hero Countdown & 5-Exam Datesheet */}
+      <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-5 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
+              CBSE Class 12 · {stream.name} · Feb–Mar 2027
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-[#1F080C] dark:text-[#FBF5E9]">
+              {countdown.finished
+                ? `${stream.shortName} Board 2027 Complete`
+                : `Next Board Exam: ${countdown.nextExam.subject}`}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#5C3B40] dark:text-[#D5BFA8]">
+              {countdown.nextExam.dateLabel}, 2027 · {stream.tagline}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2 sm:gap-3 shrink-0">
+            {[
+              { label: 'Days', value: String(countdown.days).padStart(2, '0') },
+              { label: 'Hours', value: String(countdown.hours).padStart(2, '0') },
+              { label: 'Mins', value: String(countdown.mins).padStart(2, '0') },
+              { label: 'Secs', value: String(countdown.secs).padStart(2, '0') },
+            ].map((u) => (
+              <div
+                key={u.label}
+                className="min-w-[66px] sm:min-w-[78px] rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] px-2.5 py-2.5 text-center"
+              >
+                <div className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-[#7A1222] dark:text-[#E5C158] leading-none">
+                  {u.value}
+                </div>
+                <div className="mt-1 text-[10px] uppercase tracking-wider text-[#5C3B40] dark:text-[#D5BFA8]">
+                  {u.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 5-Exam Board 2027 Schedule Strip (Strictly this stream's 5 subjects) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {stream.exams.map((exam) => {
+            const targetMs = new Date(`${exam.dateISO}T09:00:00`).getTime();
+            const daysRemaining = Math.ceil((targetMs - nowMs) / 86400000);
+            const isNext = !countdown.finished && countdown.nextExam.id === exam.id;
+            const isDone = daysRemaining < 0;
+
+            return (
+              <div
+                key={exam.id}
+                className={`rounded-xl border px-3 py-2.5 transition-colors ${
+                  isNext
+                    ? 'border-[#7A1222] dark:border-[#E5C158] bg-[#7A1222]/5 dark:bg-[#D4AF37]/10'
+                    : 'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2]/80 dark:bg-[#160306]/80'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums">
+                  <span className="font-semibold text-[#7A1222] dark:text-[#E5C158]">
+                    {exam.dateLabel}
+                  </span>
+                  <span className="text-[#5C3B40] dark:text-[#C5AE98]">
+                    {isDone ? 'Done' : daysRemaining === 0 ? 'Today' : `${daysRemaining}d`}
+                  </span>
+                </div>
+                <div className="mt-1 text-xs sm:text-sm font-semibold text-[#1F080C] dark:text-[#FBF5E9] truncate">
+                  {exam.subject}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Primary Action Row */}
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => onNavigateSection('papers')}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <FileText className="w-4 h-4" />
+            <span>Solve {stream.shortName} Board PYQ Papers</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('planner')}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <CalendarDays className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
+            <span>30-Day Board Planner</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('timer')}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Timer className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
+            <span>Focus Timer</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 2. Three Core Metric Cards: Daily Progress Ring | Study Streak | Stream PYQs Solved */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {/* Daily Progress Ring */}
+        <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-5 flex items-center gap-5">
+          <div className="relative w-28 h-28 shrink-0">
+            <svg viewBox="0 0 112 112" className="w-full h-full -rotate-90">
+              <circle
+                cx="56"
+                cy="56"
+                r={ringRadius}
+                fill="none"
+                strokeWidth="8"
+                className="stroke-[#EFE5D7] dark:stroke-[#3A0A12]"
+              />
+              <circle
+                cx="56"
+                cy="56"
+                r={ringRadius}
+                fill="none"
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="stroke-[#7A1222] dark:stroke-[#E5C158] transition-all duration-500"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="font-mono tabular-nums text-xl font-bold text-[#1F080C] dark:text-[#FBF5E9] leading-none">
+                {todayPercent}%
+              </span>
+              <span className="mt-1 font-mono tabular-nums text-[11px] text-[#5C3B40] dark:text-[#D5BFA8]">
+                {todayCompleted}/6
+              </span>
+            </div>
+          </div>
+
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158]">
+              Daily Progress Ring
+            </p>
+            <h2 className="text-base font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              {activeDay.dateShort} · Day {activeDay.dayNumber}
+            </h2>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8] leading-relaxed">
+              {stream.shortName} plan overall:{' '}
+              <span className="font-mono font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
+                {activeStats.percent}%
+              </span>{' '}
+              ({activeStats.completedSlots}/{activeStats.totalSlots} slots)
+            </p>
+          </div>
+        </section>
+
+        {/* Study Streak Counter */}
+        <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158]">
+                Study Streak
+              </p>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="font-mono tabular-nums text-3xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+                  {currentStreak}
+                </span>
+                <span className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+                  day{currentStreak === 1 ? '' : 's'} · Best {streakState.bestStreak}d
+                </span>
+              </div>
+            </div>
+            <Flame className="w-6 h-6 text-[#7A1222] dark:text-[#E5C158] shrink-0" />
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5">
+            {last7Days.map((d) => (
+              <div
+                key={d.dateISO}
+                className={`py-1.5 rounded-lg border text-center text-[10px] font-mono font-semibold ${
+                  d.active
+                    ? 'border-[#7A1222] dark:border-[#E5C158] bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+                    : d.isToday
+                    ? 'border-[#7A1222]/50 dark:border-[#D4AF37]/50 bg-[#FAF7F2] dark:bg-[#160306] text-[#1F080C] dark:text-[#FBF5E9]'
+                    : 'border-[#E5D8C5] dark:border-[#D4AF37]/15 bg-[#FAF7F2]/60 dark:bg-[#160306]/50 text-[#5C3B40] dark:text-[#C5AE98]'
+                }`}
+              >
+                {d.shortDay}
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onCheckInToday}
+            disabled={checkedInToday}
+            className={`min-h-[40px] w-full rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              checkedInToday
+                ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-default'
+                : 'bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306]'
+            }`}
+          >
+            {checkedInToday ? 'Checked In Today' : 'Log Today’s Study Check-In'}
+          </button>
+        </section>
+
+        {/* Stream Subject-Wise PYQ Tally */}
+        <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158]">
+                {stream.shortName} PYQs Solved
+              </p>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="font-mono tabular-nums text-3xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+                  {activeStats.totalPyqs}
+                </span>
+                <span className="text-xs font-mono tabular-nums text-[#5C3B40] dark:text-[#D5BFA8]">
+                  / {activeStats.totalTargetPyqs} target
+                </span>
+              </div>
+            </div>
+            <Target className="w-6 h-6 text-[#7A1222] dark:text-[#E5C158] shrink-0" />
+          </div>
+
+          <div className="space-y-1.5">
+            {stream.subjects.map((subj) => {
+              const count = streamProgress.pyqCounts[subj.id] ?? 0;
+              return (
+                <div
+                  key={subj.id}
+                  className="flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="text-[#1F080C] dark:text-[#FBF5E9] truncate">
+                    {subj.shortName}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono tabular-nums text-[#5C3B40] dark:text-[#D5BFA8]">
+                      {count}/{subj.defaultTargetPyqs}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Add 1 PYQ to ${subj.name}`}
+                      onClick={() => onAdjustPyqCount(subj.id, 1)}
+                      className="min-w-[32px] min-h-[30px] px-2 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#7A1222] dark:text-[#E5C158] font-mono font-bold inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />1
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
+      {/* 3. Today's 2 Study Slots Quick Action Card */}
+      <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15 flex flex-wrap items-center justify-between gap-2 bg-[#FAF7F2]/70 dark:bg-[#1B0408]">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              Today’s Focus · {stream.shortName} ({activeDay.dateShort}, {activeDay.weekday})
+            </h2>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              {stream.balanceRule}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('planner')}
+            className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] hover:underline inline-flex items-center gap-1 cursor-pointer"
+          >
+            <span>View Full 30-Day Board Schedule</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#EFE5D7] dark:divide-[#D4AF37]/15">
+          {activeDay.slots.map((slot) => {
+            const checks = slot.slotIndex === 1 ? s1Checks : s2Checks;
+            return (
+              <div key={slot.slotIndex} className="p-4 sm:p-5 space-y-3">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A1222] dark:text-[#E5C158]">
+                    Slot {slot.slotIndex} · {slot.subject}
+                  </div>
+                  <h3 className="mt-0.5 text-sm sm:text-base font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
+                    {slot.topic}
+                  </h3>
+                </div>
+
+                <div className="space-y-2">
+                  {SLOT_CHECKLIST_LABELS.map((label, idx) => {
+                    const checkIdx = idx as 0 | 1 | 2;
+                    const checked = checks[checkIdx];
+                    return (
+                      <button
+                        key={label}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() =>
+                          onToggleSlotCheck(activeDay.dayNumber, slot.slotIndex, checkIdx)
+                        }
+                        className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                          checked
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-[#1F080C] dark:text-[#FBF5E9]'
+                            : 'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2]/60 dark:bg-[#160306]/70 hover:bg-[#FAF7F2] dark:hover:bg-[#3A0A12]/50 text-[#1F080C] dark:text-[#FBF5E9]'
+                        }`}
+                      >
+                        <span
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                            checked
+                              ? 'border-emerald-600 bg-emerald-600 text-white'
+                              : 'border-[#B9A38A] dark:border-[#D4AF37]/50 bg-white dark:bg-[#24060B]'
+                          }`}
+                        >
+                          {checked && <Check className="w-3.5 h-3.5" strokeWidth={2.75} />}
+                        </span>
+                        <span
+                          className={`text-xs sm:text-sm ${
+                            checked ? 'line-through opacity-75' : ''
+                          }`}
+                        >
+                          {label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 4. Complete Dedicated Stream Toolkit (4 First-Class Modules — Zero Other Streams) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <button
+          type="button"
+          onClick={() => onNavigateSection('papers')}
+          className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 hover:border-[#7A1222] dark:hover:border-[#E5C158] bg-white dark:bg-[#24060B] p-4 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+        >
+          <div className="space-y-1.5">
+            <FileText className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
+            <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              {stream.shortName} Board PYQ Papers
+            </h3>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              2022–2026 &amp; SQP Board papers for all 5 {stream.shortName} subjects with CBSE marking schemes &amp; PDF export.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
+            Open Papers <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateSection('planner')}
+          className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 hover:border-[#7A1222] dark:hover:border-[#E5C158] bg-white dark:bg-[#24060B] p-4 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+        >
+          <div className="space-y-1.5">
+            <CalendarDays className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
+            <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              30-Day Board Planner
+            </h3>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              {activeStats.percent}% complete · 2 balanced study slots/day, PYQ counter, print &amp; A4 PDF plan export.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
+            Open Planner <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateSection('timer')}
+          className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 hover:border-[#7A1222] dark:hover:border-[#E5C158] bg-white dark:bg-[#24060B] p-4 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+        >
+          <div className="space-y-1.5">
+            <Timer className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
+            <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              Board Focus Timer
+            </h3>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              3-Hr Board Paper simulator, 60m PYQ sprint &amp; 25m Pomodoro tagged to your {stream.shortName} subjects.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
+            Open Timer <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateSection('grammar')}
+          className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 hover:border-[#7A1222] dark:hover:border-[#E5C158] bg-white dark:bg-[#24060B] p-4 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+        >
+          <div className="space-y-1.5">
+            <BookOpenCheck className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
+            <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              English Grammar Lab
+            </h3>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              {grammarMasteryPct}% rules mastered · {grammarAnswered.length}/{GRAMMAR_QUIZ_QUESTIONS.length} quiz Qs ({grammarAccuracy}% acc).
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
+            Open Grammar Lab <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
+      </section>
+
+      {/* 5. Discreet Stream Lock Info & Optional Reset Stream Selection */}
+      <section className="no-print rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+          Locked Stream:{' '}
+          <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{stream.name}</strong> ·
+          Only {stream.shortName} subjects and papers are shown in your workspace.
+        </div>
+
+        {!confirmSwitchStream ? (
+          <button
+            type="button"
+            onClick={() => setConfirmSwitchStream(true)}
+            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/25 text-xs font-semibold text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9] cursor-pointer transition-colors"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+            <span>Change Stream</span>
+          </button>
+        ) : (
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-amber-500/50 bg-amber-500/10 text-xs">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" />
+            <span className="text-[#1F080C] dark:text-[#FBF5E9] font-medium">
+              Return to stream selection? (Your {stream.shortName} progress stays saved.)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmSwitchStream(false);
+                onChangeStream();
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306] font-semibold cursor-pointer"
+            >
+              Switch
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmSwitchStream(false)}
+              className="px-2 py-1 text-[#5C3B40] dark:text-[#D5BFA8] hover:underline cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
