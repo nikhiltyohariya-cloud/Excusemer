@@ -50,7 +50,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Apply VENI•VIDI•VECI Android launcher icons
+      - name: Apply VENI•VIDI•VECI Android launcher icons & native splash
         run: |
           for dir in android/app/src/main/res/mipmap-*; do
             if [ -d "$dir" ]; then
@@ -60,6 +60,11 @@ jobs:
             fi
           done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for dir in android/app/src/main/res/drawable*; do
+            if [ -f "$dir/splash.png" ]; then
+              cp -f public/veni-vidi-veci-splash.png "$dir/splash.png" 2>/dev/null || true
+            fi
+          done
 
       - name: Build Android APK
         working-directory: android
@@ -86,12 +91,14 @@ jobs:
           name: VENI•VIDI•VECI (v1.0.${{ github.run_number }})
           make_latest: true
           body: |
-            ### VENI•VIDI•VECI — CBSE Class 12 Arts Student Dashboard (Android APK)
+            ### VENI•VIDI•VECI — CBSE Class 12 Arts Complete Study App (Android APK)
 
-            Download **`VENI-VIDI-VECI.apk`** below and install it on your Android device for full offline access to:
-            - **Dashboard Overview** (2nd Pre-Board Countdown, Daily Progress Ring, Study Streak Counter & Subject-Wise PYQ Tally)
-            - **Pre-Board 2 Planner** (Dec 15, 2026 – Jan 13, 2027 Sprint Schedule with zero History + Political Science overlap)
-            - **English Grammar Studio** (Interactive CBSE Class 12 Grammar Drills, Golden Rules & Writing Format Checklists)
-            - **Built-In Study Toolkit** (Study Timer, Full PYQ Board Papers, Topper Notes & Quick Capsules)
+            Download **`VENI-VIDI-VECI.apk`** below and install it on your Android device for full offline access in Royal Crimson & Burnished Gold Dark Mode (plus Light Study Mode):
+            - **Dashboard** — Full Study Rating & Chart.js Analytics + 2nd Pre-Board Countdown, Daily Progress Ring, Streak Counter & 5-Subject PYQ Tally
+            - **Study Planner** — Full 60-Day Board Planner (Dec 14 – Feb 11) + 30-Day Pre-Board 2 Sprint (Dec 15 – Jan 13) with zero History + Political Science overlap
+            - **Study Timer** — Pomodoro, Countdown, Stopwatch, Fullscreen Focus Mode & Subject Breakdown
+            - **Board Papers & Mega Mock** — 330 PYQs across all 5 Arts subjects, timed Exam Arena & section-capped scoring
+            - **Study Notes & Quick Capsules** — Topper-format NCERT notes, 3D Recall Flashcards & A4 PDF Export
+            - **English Grammar Studio** — CBSE Class 12 interactive drills, Golden Rules & Writing Format Checklists
           files: |
             release-output/VENI-VIDI-VECI.apk
