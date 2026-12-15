@@ -1,7 +1,7 @@
 import { AttemptRecord, QuestionStats } from '../types';
 
 const KEYS = {
-  THEME: 'cbse2027_theme',
+  THEME: 'vvv_theme_v1',
   ATTEMPTS: 'cbse2027_attempts',
   BOOKMARKS: 'cbse2027_note_bookmarks',
   REVISED_CAPSULES: 'cbse2027_revised_capsules',
@@ -12,13 +12,10 @@ export function loadTheme(): 'light' | 'dark' {
   try {
     const saved = localStorage.getItem(KEYS.THEME);
     if (saved === 'dark' || saved === 'light') return saved;
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
-    }
   } catch {
     // ignore storage errors
   }
-  return 'light';
+  return 'dark';
 }
 
 export function saveTheme(theme: 'light' | 'dark'): void {

@@ -12,16 +12,24 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+        manifestFilename: 'manifest.json',
+        includeAssets: [
+          'favicon.ico',
+          'favicon-32x32.png',
+          'apple-touch-icon.png',
+          'logo-square.png',
+          'veni-vidi-veci-logo.jpg',
+        ],
         manifest: {
           id: '/',
-          name: 'CBSE Class 12 Boards 2027 — PYQ Papers, Notes & Planner',
-          short_name: 'CBSE 12 Prep',
+          name: 'VENI•VIDI•VECI',
+          short_name: 'VENI•VIDI•VECI',
           description:
-            'Offline-capable CBSE Class 12 Arts 2027 study app with Day-Wise Study Planner, PYQ Board Papers, Topper Study Notes, and Quick Capsules.',
-          theme_color: '#1d4ed8',
-          background_color: '#f8fafc',
+            'Mobile-first CBSE Class 12 Arts Student Dashboard with Pre-Board 2 Countdown, Dec 15 – Jan 13 Planner, Subject-Wise PYQ Tally, and English Grammar Mastery.',
+          theme_color: '#2B060B',
+          background_color: '#160306',
           display: 'standalone',
+          orientation: 'portrait',
           start_url: '/',
           scope: '/',
           icons: [
@@ -46,7 +54,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {

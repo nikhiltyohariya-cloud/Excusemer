@@ -3,9 +3,60 @@
 
 @layer base {
   :root {
-    --font-display: 'Fraunces', Georgia, serif;
+    --font-display: 'Cinzel', Georgia, serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Light Study Mode — High-Contrast Warm Ivory & Royal Burgundy */
+    --color-slate-50: #FAF7F2;
+    --color-slate-100: #F3ECE0;
+    --color-slate-200: #E5D8C5;
+    --color-slate-300: #D2C0A6;
+    --color-slate-400: #8A6D71;
+    --color-slate-500: #6F474E;
+    --color-slate-600: #5C353C;
+    --color-slate-700: #3D181E;
+    --color-slate-800: #2C0B11;
+    --color-slate-900: #1F080C;
+    --color-slate-950: #160306;
+
+    --color-blue-50: #FDF3F4;
+    --color-blue-100: #F7E1E4;
+    --color-blue-200: #E8C5CA;
+    --color-blue-400: #B31E34;
+    --color-blue-500: #9E1B32;
+    --color-blue-600: #8E182A;
+    --color-blue-700: #7A1222;
+    --color-blue-800: #5E0D19;
+    --color-blue-900: #450912;
+    --color-blue-950: #2B060B;
+  }
+
+  .dark {
+    /* Royal Crimson & Burnished Gold Dark Mode */
+    --color-slate-50: #FBF5E9;
+    --color-slate-100: #FBF5E9;
+    --color-slate-200: #EFE2CF;
+    --color-slate-300: #DFCBB5;
+    --color-slate-400: #D5BFA8;
+    --color-slate-500: #B39680;
+    --color-slate-600: #8E6E64;
+    --color-slate-700: #63242D;
+    --color-slate-800: #4A1820;
+    --color-slate-900: #24060B;
+    --color-slate-950: #160306;
+
+    --color-blue-50: #2B060B;
+    --color-blue-100: #3A0A12;
+    --color-blue-200: #5A2229;
+    --color-blue-300: #F0D478;
+    --color-blue-400: #E5C158;
+    --color-blue-500: #B31E34;
+    --color-blue-600: #8E182A;
+    --color-blue-700: #7A1222;
+    --color-blue-800: #5E0D19;
+    --color-blue-900: #3D0E16;
+    --color-blue-950: #24060B;
   }
 
   html {
@@ -28,6 +79,33 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@keyframes vvv-splash-scale {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.vvv-splash-enter {
+  animation: vvv-splash-scale 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vvv-splash-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* 3D Flashcard flip utilities */

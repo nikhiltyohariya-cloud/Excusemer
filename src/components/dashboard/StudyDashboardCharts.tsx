@@ -39,8 +39,8 @@ export function StudyDashboardCharts({
     barChartRef.current?.destroy();
 
     const isDark = theme === 'dark';
-    const textColor = isDark ? '#cbd5e1' : '#334155';
-    const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)';
+    const textColor = isDark ? '#D5BFA8' : '#3D181E';
+    const gridColor = isDark ? 'rgba(212, 175, 55, 0.14)' : 'rgba(122, 18, 34, 0.08)';
 
     const labels = analytics.subjects.map((s) => s.shortName);
     const chapterData = analytics.subjects.map((s) => s.chaptersPercent);
@@ -57,21 +57,21 @@ export function StudyDashboardCharts({
           {
             label: 'Chapters Completed %',
             data: chapterData,
-            backgroundColor: isDark ? '#3b82f6' : '#1d4ed8',
+            backgroundColor: isDark ? '#E5C158' : '#7A1222',
             borderRadius: 5,
             maxBarThickness: 22,
           },
           {
             label: 'PYQs Attempted %',
             data: pyqData,
-            backgroundColor: isDark ? '#10b981' : '#059669',
+            backgroundColor: isDark ? '#B31E34' : '#B88A1E',
             borderRadius: 5,
             maxBarThickness: 22,
           },
           {
             label: 'Avg Test Score %',
             data: scoreData,
-            backgroundColor: isDark ? '#f59e0b' : '#d97706',
+            backgroundColor: isDark ? '#10B981' : '#059669',
             borderRadius: 5,
             maxBarThickness: 22,
           },
@@ -97,10 +97,10 @@ export function StudyDashboardCharts({
             },
           },
           tooltip: {
-            backgroundColor: isDark ? '#0f172a' : '#ffffff',
-            titleColor: isDark ? '#f8fafc' : '#0f172a',
-            bodyColor: isDark ? '#cbd5e1' : '#334155',
-            borderColor: isDark ? '#334155' : '#e2e8f0',
+            backgroundColor: isDark ? '#24060B' : '#ffffff',
+            titleColor: isDark ? '#FBF5E9' : '#1F080C',
+            bodyColor: isDark ? '#D5BFA8' : '#3D181E',
+            borderColor: isDark ? 'rgba(212, 175, 55, 0.35)' : '#E5D8C5',
             borderWidth: 1,
             padding: 10,
             callbacks: {
@@ -142,8 +142,8 @@ export function StudyDashboardCharts({
     rightChartRef.current?.destroy();
 
     const isDark = theme === 'dark';
-    const textColor = isDark ? '#cbd5e1' : '#334155';
-    const gridColor = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.09)';
+    const textColor = isDark ? '#D5BFA8' : '#3D181E';
+    const gridColor = isDark ? 'rgba(212, 175, 55, 0.16)' : 'rgba(122, 18, 34, 0.09)';
 
     if (rightMode === 'trend' && analytics.scoreTrend.length > 0) {
       rightChartRef.current = new Chart(rightCanvasRef.current, {
@@ -154,16 +154,16 @@ export function StudyDashboardCharts({
             {
               label: 'Test Score %',
               data: analytics.scoreTrend.map((t) => t.percent),
-              borderColor: isDark ? '#60a5fa' : '#1d4ed8',
+              borderColor: isDark ? '#E5C158' : '#7A1222',
               backgroundColor: isDark
-                ? 'rgba(59, 130, 246, 0.16)'
-                : 'rgba(29, 78, 216, 0.10)',
+                ? 'rgba(229, 193, 88, 0.16)'
+                : 'rgba(122, 18, 34, 0.10)',
               fill: true,
               tension: 0.3,
               pointRadius: 4,
               pointHoverRadius: 6,
-              pointBackgroundColor: isDark ? '#93c5fd' : '#1d4ed8',
-              pointBorderColor: isDark ? '#0f172a' : '#ffffff',
+              pointBackgroundColor: isDark ? '#E5C158' : '#7A1222',
+              pointBorderColor: isDark ? '#160306' : '#ffffff',
               pointBorderWidth: 2,
             },
           ],
@@ -174,10 +174,10 @@ export function StudyDashboardCharts({
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: isDark ? '#0f172a' : '#ffffff',
-              titleColor: isDark ? '#f8fafc' : '#0f172a',
-              bodyColor: isDark ? '#cbd5e1' : '#334155',
-              borderColor: isDark ? '#334155' : '#e2e8f0',
+              backgroundColor: isDark ? '#24060B' : '#ffffff',
+              titleColor: isDark ? '#FBF5E9' : '#1F080C',
+              bodyColor: isDark ? '#D5BFA8' : '#3D181E',
+              borderColor: isDark ? 'rgba(212, 175, 55, 0.35)' : '#E5D8C5',
               borderWidth: 1,
               padding: 10,
               callbacks: {
@@ -219,13 +219,13 @@ export function StudyDashboardCharts({
             {
               label: 'Pillar Score %',
               data: analytics.pillars.map((p) => p.percent),
-              borderColor: isDark ? '#34d399' : '#059669',
+              borderColor: isDark ? '#E5C158' : '#7A1222',
               backgroundColor: isDark
-                ? 'rgba(16, 185, 129, 0.20)'
-                : 'rgba(5, 150, 105, 0.14)',
+                ? 'rgba(229, 193, 88, 0.20)'
+                : 'rgba(122, 18, 34, 0.14)',
               borderWidth: 2,
               pointRadius: 3.5,
-              pointBackgroundColor: isDark ? '#34d399' : '#059669',
+              pointBackgroundColor: isDark ? '#E5C158' : '#7A1222',
             },
           ],
         },
@@ -235,10 +235,10 @@ export function StudyDashboardCharts({
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: isDark ? '#0f172a' : '#ffffff',
-              titleColor: isDark ? '#f8fafc' : '#0f172a',
-              bodyColor: isDark ? '#cbd5e1' : '#334155',
-              borderColor: isDark ? '#334155' : '#e2e8f0',
+              backgroundColor: isDark ? '#24060B' : '#ffffff',
+              titleColor: isDark ? '#FBF5E9' : '#1F080C',
+              bodyColor: isDark ? '#D5BFA8' : '#3D181E',
+              borderColor: isDark ? 'rgba(212, 175, 55, 0.35)' : '#E5D8C5',
               borderWidth: 1,
               callbacks: {
                 label: (ctx) => `${ctx.parsed.r}% mastery`,

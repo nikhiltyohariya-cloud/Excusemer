@@ -1,15 +1,15 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.cbse2027.prep',
-  appName: 'CBSE 12 Prep',
+  appId: 'com.venividiveci.cbse12',
+  appName: 'VENI•VIDI•VECI',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
   },
   android: {
     allowMixedContent: true,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#160306',
   },
 };
 

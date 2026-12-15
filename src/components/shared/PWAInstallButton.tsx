@@ -7,7 +7,6 @@ export function PWAInstallButton() {
     usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
 
-  // Suppress button automatically when already running as an installed standalone PWA
   if (isInstalled) {
     return null;
   }
@@ -25,38 +24,39 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={handleClick}
-        aria-label="Install CBSE Class 12 Prep App"
-        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        aria-label="Install VENI•VIDI•VECI App"
+        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#2B060B] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
-        <Download className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
+        <Download className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
         <span className="hidden sm:inline">Install App</span>
         <span className="sm:hidden">Install</span>
       </button>
 
       {showGuideModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="pwa-install-guide-title"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
-              <div className="flex items-center gap-2.5">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2] dark:bg-[#160306]">
+              <div className="flex items-center gap-3">
                 <img
-                  src="/pwa-192x192.png"
-                  alt="CBSE 12 Prep icon"
-                  className="w-8 h-8 rounded-lg shrink-0"
+                  src="/logo-square.png"
+                  alt="VENI•VIDI•VECI app icon"
+                  referrerPolicy="no-referrer"
+                  className="w-9 h-9 rounded-lg border border-[#D4AF37]/40 object-cover shrink-0"
                 />
                 <div>
                   <h2
                     id="pwa-install-guide-title"
-                    className="font-display text-base font-semibold text-slate-900 dark:text-slate-50"
+                    className="font-display text-sm font-bold tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158]"
                   >
-                    Install CBSE 12 Prep App
+                    VENI•VIDI•VECI
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Offline-ready study companion · 2027 Boards
+                  <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+                    Install offline-ready study app · Android &amp; iOS
                   </p>
                 </div>
               </div>
@@ -64,86 +64,85 @@ export function PWAInstallButton() {
                 type="button"
                 onClick={() => setShowGuideModal(false)}
                 aria-label="Close install guide"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#5C3B40] dark:text-[#D5BFA8] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-sm text-slate-700 dark:text-slate-300">
+            <div className="p-5 space-y-4 text-sm text-[#38161B] dark:text-[#EADAC7]">
               {isIOS ? (
                 <div className="space-y-3">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <Smartphone className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                  <p className="text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] flex items-center gap-1.5">
+                    <Smartphone className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
                     Install on iPhone or iPad (Safari)
                   </p>
                   <ol className="space-y-2 text-xs leading-relaxed list-decimal pl-4">
                     <li>
                       Tap the{' '}
-                      <strong className="inline-flex items-center gap-1 text-slate-900 dark:text-slate-100">
+                      <strong className="inline-flex items-center gap-1 text-[#1F080C] dark:text-[#FBF5E9]">
                         <Share className="w-3.5 h-3.5" /> Share
                       </strong>{' '}
                       button in Safari&apos;s toolbar.
                     </li>
                     <li>
                       Scroll down and tap{' '}
-                      <strong className="text-slate-900 dark:text-slate-100">
+                      <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
                         Add to Home Screen
                       </strong>
                       .
                     </li>
                     <li>
-                      Tap <strong className="text-slate-900 dark:text-slate-100">Add</strong>{' '}
-                      to launch CBSE 12 Prep like a native app with offline access.
+                      Tap{' '}
+                      <strong className="text-[#1F080C] dark:text-[#FBF5E9]">Add</strong> to
+                      launch VENI•VIDI•VECI full-screen offline.
                     </li>
                   </ol>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <Smartphone className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                  <p className="text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] flex items-center gap-1.5">
+                    <Smartphone className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
                     {isEmbeddedFrame
                       ? 'Install from Full Browser Tab'
-                      : 'Install on Desktop or Android'}
+                      : 'Install on Android or Desktop'}
                   </p>
                   <ol className="space-y-2 text-xs leading-relaxed list-decimal pl-4">
                     {isEmbeddedFrame && (
                       <li>
-                        Open this app in its own browser tab (browsers restrict native app install prompts inside embedded preview frames).
+                        Open this app in its own browser tab (embedded preview frames block browser install prompts).
                       </li>
                     )}
                     <li>
-                      On <strong className="text-slate-900 dark:text-slate-100">Chrome / Edge Desktop</strong>: click the{' '}
-                      <strong className="text-slate-900 dark:text-slate-100">Install App</strong>{' '}
-                      icon on the right side of the address bar, or click this button in the standalone tab.
-                    </li>
-                    <li>
-                      On <strong className="text-slate-900 dark:text-slate-100">Android Chrome</strong>: tap the menu (⋮) and choose{' '}
-                      <strong className="text-slate-900 dark:text-slate-100">
+                      On <strong className="text-[#1F080C] dark:text-[#FBF5E9]">Android Chrome</strong>: tap the menu (⋮) and choose{' '}
+                      <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
                         Install app / Add to Home screen
                       </strong>
                       .
+                    </li>
+                    <li>
+                      On <strong className="text-[#1F080C] dark:text-[#FBF5E9]">Desktop Chrome / Edge</strong>: click the Install icon in the address bar.
                     </li>
                   </ol>
                 </div>
               )}
 
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3.5 space-y-1.5 text-xs">
-                <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2] dark:bg-[#160306] p-3.5 space-y-1.5 text-xs">
+                <div className="font-semibold text-[#1F080C] dark:text-[#FBF5E9] flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  Works 100% Offline After First Load
+                  100% Offline &amp; APK-Ready Manifest
                 </div>
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Your 60-Day Study Planner, all 330 PYQs, Topper Study Notes, Quick Capsules, scores, and PDF export stay cached on your device without needing internet.
+                <p className="text-[#5C3B40] dark:text-[#D5BFA8] leading-relaxed">
+                  Your Pre-Board 2 countdown, Dec 15 – Jan 13 study planner, PYQ tallies, streaks, and English Grammar mastery stay saved locally on your device.
                 </p>
               </div>
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+            <div className="px-5 py-3.5 border-t border-[#E5D8C5] dark:border-[#D4AF37]/20 flex justify-end">
               <button
                 type="button"
                 onClick={() => setShowGuideModal(false)}
-                className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white text-xs font-medium transition-colors cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-lg bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs font-semibold transition-colors cursor-pointer"
               >
                 Got it
               </button>

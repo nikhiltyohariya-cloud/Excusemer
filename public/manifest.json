@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "VENI•VIDI•VECI",
+  "short_name": "VENI•VIDI•VECI",
+  "description": "Mobile-first CBSE Class 12 Arts Student Dashboard featuring Pre-Board 2 countdown, Dec 15 – Jan 13 study planner, subject-wise PYQ tally, and English Grammar drills.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#2B060B",
+  "background_color": "#160306",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
