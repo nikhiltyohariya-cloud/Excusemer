@@ -7,8 +7,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Edit3,
-  FileCheck2,
+  Flame,
   LineChart,
   Lock,
   Plus,
@@ -18,18 +19,47 @@ import {
 import { StreamDefinition } from '../../data/multiStreamData';
 import { PyqScoreLogEntry } from '../../utils/multiStreamStorage';
 
+export interface SubjectDiagnosticStat {
+  subjectId: string;
+  subjectName: string;
+  shortName: string;
+  code: string;
+  mcqAttempted: number;
+  mcqCorrect: number;
+  mcqAccuracy: number | null;
+  subjPracticed: number;
+  subjTotal: number;
+  plannerPyqCount: number;
+  plannerTargetPyqs: number;
+}
+
 export interface InteractivePyqDiagnosticSummary {
   totalPracticed: number;
   mcqAttempted: number;
   mcqCorrect: number;
+  mcqAccuracy: number | null;
   weakChapters: { chapter: string; subjectName: string; missCount: number }[];
+  subjectDiagnostics: SubjectDiagnosticStat[];
+  plannerPercent: number;
+  plannerCompletedChecks: number;
+  plannerTotalChecks: number;
+  plannerPyqsTotal: number;
+  plannerTargetPyqsTotal: number;
+  timerSessionsCount: number;
+  timerTotalMinutes: number;
+  grammarRulesLearned: number;
+  grammarRulesTotal: number;
+  grammarQuizAttempted: number;
+  grammarQuizCorrect: number;
+  grammarAccuracy: number | null;
+  currentStreakDays: number;
+  bestStreakDays: number;
 }
 
 interface PyqScoreTrackerPanelProps {
   stream: StreamDefinition;
   scores: PyqScoreLogEntry[];
   totalQueueCount: number;
-  attachedPdfCount: number;
   selectedSubjectId: string; // 'all' | subject.id
   targetPercent: number;
   streakDays?: number;
@@ -43,7 +73,6 @@ export function PyqScoreTrackerPanel({
   stream,
   scores,
   totalQueueCount,
-  attachedPdfCount,
   selectedSubjectId,
   targetPercent,
   streakDays = 0,
@@ -65,89 +94,216 @@ export function PyqScoreTrackerPanel({
     setTargetDraft(String(targetPercent));
   }, [targetPercent]);
 
-  // Overall & per-subject KPI metrics
-  const overallAvg = useMemo(() => {
+  const effectiveStreak = interactiveSummary?.currentStreakDays ?? streakDays;
+  const bestStreak = Math.max(effectiveStreak, interactiveSummary?.bestStreakDays ?? 0);
+
+  // Logged paper average
+  const loggedPaperAvg = useMemo(() => {
     if (scores.length === 0) return null;
     const sum = scores.reduce((acc, s) => acc + s.percent, 0);
     return Math.round((sum / scores.length) * 10) / 10;
   }, [scores]);
 
-  const highestEntry = useMemo(() => {
+  // Overall auto-fetched Score %: uses logged paper average when present,
+  // or auto-fetches live accuracy from Question Bank / Solver MCQs or Grammar Quiz!
+  const scoreSummary = useMemo(() => {
+    if (loggedPaperAvg !== null) {
+      const bankNote =
+        interactiveSummary && interactiveSummary.mcqAttempted > 0
+          ? ` · Q-Bank MCQ: ${interactiveSummary.mcqAccuracy}%`
+          : '';
+      return {
+        percent: loggedPaperAvg,
+        sourceLabel: `${scores.length} paper${scores.length === 1 ? '' : 's'} avg${bankNote}`,
+      };
+    }
+    if (
+      interactiveSummary &&
+      interactiveSummary.mcqAttempted > 0 &&
+      interactiveSummary.mcqAccuracy !== null
+    ) {
+      return {
+        percent: interactiveSummary.mcqAccuracy,
+        sourceLabel: `Auto-fetched from ${interactiveSummary.mcqCorrect}/${interactiveSummary.mcqAttempted} MCQs`,
+      };
+    }
+    if (
+      interactiveSummary &&
+      interactiveSummary.grammarQuizAttempted > 0 &&
+      interactiveSummary.grammarAccuracy !== null
+    ) {
+      return {
+        percent: interactiveSummary.grammarAccuracy,
+        sourceLabel: `Auto-fetched from Grammar Lab (${interactiveSummary.grammarQuizCorrect}/${interactiveSummary.grammarQuizAttempted})`,
+      };
+    }
+    return {
+      percent: null,
+      sourceLabel: 'Solve any PYQ or MCQ to auto-score',
+    };
+  }, [loggedPaperAvg, scores.length, interactiveSummary]);
+
+  const highestLoggedEntry = useMemo(() => {
     if (scores.length === 0) return null;
     return scores.reduce((best, cur) => (cur.percent > best.percent ? cur : best), scores[0]);
   }, [scores]);
 
+  const bestAutoSubject = useMemo(() => {
+    const candidates = (interactiveSummary?.subjectDiagnostics ?? []).filter(
+      (d) => d.mcqAttempted > 0 && d.mcqAccuracy !== null
+    );
+    if (candidates.length === 0) return null;
+    return candidates.reduce(
+      (best, cur) => ((cur.mcqAccuracy ?? -1) > (best.mcqAccuracy ?? -1) ? cur : best),
+      candidates[0]
+    );
+  }, [interactiveSummary]);
+
+  // Combined per-subject diagnostics merging logged papers + interactive Bank/Solver + Planner PYQs
   const subjectStats = useMemo(() => {
     return stream.subjects.map((subj) => {
       const subScores = scores.filter((s) => s.subjectId === subj.id);
-      const avg =
+      const loggedAvg =
         subScores.length > 0
           ? Math.round((subScores.reduce((a, b) => a + b.percent, 0) / subScores.length) * 10) / 10
           : null;
+      const diag = interactiveSummary?.subjectDiagnostics.find((d) => d.subjectId === subj.id);
+      const effectiveAvg = loggedAvg ?? diag?.mcqAccuracy ?? null;
+      const combinedSolvedCount = Math.max(subScores.length, diag?.plannerPyqCount ?? 0);
+      const interactiveQsCount = (diag?.mcqAttempted ?? 0) + (diag?.subjPracticed ?? 0);
+
       return {
         subject: subj,
-        solved: subScores.length,
-        avg,
+        loggedCount: subScores.length,
+        loggedAvg,
+        effectiveAvg,
+        combinedSolvedCount,
+        interactiveQsCount,
+        diag,
       };
     });
-  }, [stream.subjects, scores]);
+  }, [stream.subjects, scores, interactiveSummary]);
 
-  // Achievements computed live from PYQ logs, interactive bank & streak
+  const totalCombinedPyqsDone = Math.max(
+    scores.length,
+    interactiveSummary?.plannerPyqsTotal ?? 0
+  );
+
+  // 8 Auto-Fetched Achievements across Routine, Solver, Bank, Planner, Timer, Grammar & Streak
   const achievements = useMemo(() => {
-    const distinctSubjects = new Set(scores.map((s) => s.subjectId)).size;
-    const hasDistinction = scores.some((s) => s.percent >= 85);
-    const hasTargetAvg = overallAvg !== null && overallAvg >= targetPercent;
+    const activeSubjectCount = subjectStats.filter(
+      (st) =>
+        st.loggedCount > 0 ||
+        st.interactiveQsCount >= 3 ||
+        (st.diag?.plannerPyqCount ?? 0) >= 1
+    ).length;
+
     const interactivePracticed = interactiveSummary?.totalPracticed ?? 0;
+    const plannerChecks = interactiveSummary?.plannerCompletedChecks ?? 0;
+    const timerSessions = interactiveSummary?.timerSessionsCount ?? 0;
+    const timerMins = interactiveSummary?.timerTotalMinutes ?? 0;
+    const grammarRules = interactiveSummary?.grammarRulesLearned ?? 0;
+    const grammarTotal = interactiveSummary?.grammarRulesTotal ?? 10;
+    const grammarAcc = interactiveSummary?.grammarAccuracy ?? null;
+    const grammarAttempted = interactiveSummary?.grammarQuizAttempted ?? 0;
+
+    const hasDistinction =
+      scores.some((s) => s.percent >= 85) ||
+      ((interactiveSummary?.mcqAttempted ?? 0) >= 10 &&
+        (interactiveSummary?.mcqAccuracy ?? 0) >= 85);
+
+    const hasConsistentPapers =
+      scores.length >= 5 || (interactiveSummary?.plannerPyqsTotal ?? 0) >= 10;
+
+    const isGrammarAce =
+      grammarRules >= Math.max(1, Math.ceil(grammarTotal * 0.5)) ||
+      (grammarAttempted >= 5 && (grammarAcc ?? 0) >= 80);
+
+    const isOnTargetPace =
+      scoreSummary.percent !== null && scoreSummary.percent >= targetPercent;
 
     return [
       {
-        id: 'first-paper',
+        id: 'dec18-igniter',
         title: 'Dec 18 Igniter',
-        desc: 'Solve & log 1st PYQ paper',
-        unlocked: scores.length >= 1,
-        progress: `${Math.min(1, scores.length)}/1 paper`,
+        desc: 'Start any PYQ, MCQ, or Planner slot',
+        unlocked: scores.length >= 1 || interactivePracticed >= 1 || plannerChecks >= 1,
+        progress:
+          scores.length > 0
+            ? `${scores.length} paper`
+            : interactivePracticed > 0
+            ? `${interactivePracticed} Qs`
+            : `${plannerChecks} checks`,
       },
       {
-        id: 'paper-trio',
+        id: 'streak-warrior',
+        title: 'Streak Warrior',
+        desc: 'Build a 3-day study streak',
+        unlocked: bestStreak >= 3,
+        progress: `${Math.min(3, bestStreak)}/3 days`,
+      },
+      {
+        id: 'consistent-solver',
         title: 'Consistent Solver',
-        desc: 'Log 5+ full or sprint PYQs',
-        unlocked: scores.length >= 5,
-        progress: `${Math.min(5, scores.length)}/5 papers`,
+        desc: 'Log 5 papers or 10 Planner PYQs',
+        unlocked: hasConsistentPapers,
+        progress: `${totalCombinedPyqsDone} PYQs`,
       },
       {
-        id: 'distinction',
-        title: 'Distinction (85%+)',
-        desc: 'Score 85%+ in any PYQ',
-        unlocked: hasDistinction,
-        progress: highestEntry ? `Best ${highestEntry.percent}%` : 'Log a paper',
-      },
-      {
-        id: 'all-rounder',
+        id: 'five-subject-balance',
         title: '5-Subject Balance',
-        desc: 'Log PYQs across 3+ subjects',
-        unlocked: distinctSubjects >= 3,
-        progress: `${distinctSubjects}/3 subjects`,
+        desc: 'Practice across 3+ subjects',
+        unlocked: activeSubjectCount >= 3,
+        progress: `${activeSubjectCount}/3 subjects`,
       },
       {
         id: 'bank-grinder',
-        title: 'Bank Grinder',
-        desc: 'Practice 20+ Bank PYQs',
-        unlocked: interactivePracticed >= 20,
-        progress: `${Math.min(20, interactivePracticed)}/20 Qs`,
+        title: 'Question Grinder',
+        desc: 'Solve 15+ Bank or Solver PYQs',
+        unlocked: interactivePracticed >= 15,
+        progress: `${Math.min(15, interactivePracticed)}/15 Qs`,
       },
       {
-        id: 'board-pace',
-        title: `${targetPercent}% Board Pace`,
-        desc: streakDays >= 3 ? `${streakDays}d streak · Target avg` : `Average ≥ ${targetPercent}%`,
-        unlocked: hasTargetAvg,
-        progress: overallAvg !== null ? `${overallAvg}% avg` : 'Not logged',
+        id: 'focus-finisher',
+        title: 'Focus Finisher',
+        desc: 'Complete 1+ Focus Timer session',
+        unlocked: timerSessions >= 1,
+        progress: timerSessions > 0 ? `${timerSessions} (${timerMins}m)` : '0 sessions',
+      },
+      {
+        id: 'grammar-ace',
+        title: 'Grammar Lab Ace',
+        desc: 'Learn 50%+ rules or 80%+ quiz',
+        unlocked: isGrammarAce,
+        progress:
+          grammarAttempted > 0
+            ? `${grammarAcc}% quiz`
+            : `${grammarRules}/${grammarTotal} rules`,
+      },
+      {
+        id: 'distinction-club',
+        title: isOnTargetPace ? `${targetPercent}% Target Pace` : 'Distinction (85%+)',
+        desc: isOnTargetPace
+          ? `Maintaining ≥${targetPercent}% accuracy`
+          : 'Hit 85%+ in a paper or 10+ MCQs',
+        unlocked: hasDistinction || isOnTargetPace,
+        progress:
+          scoreSummary.percent !== null ? `${scoreSummary.percent}% avg` : 'Not scored',
       },
     ];
-  }, [scores, overallAvg, targetPercent, highestEntry, interactiveSummary, streakDays]);
+  }, [
+    subjectStats,
+    interactiveSummary,
+    scores,
+    bestStreak,
+    totalCombinedPyqsDone,
+    targetPercent,
+    scoreSummary.percent,
+  ]);
 
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
 
-  // Where to Improve diagnostics computed live
+  // Auto-fetched Where to Improve diagnostics across Solver, Bank, Planner, Grammar & Timer
   const improvementInsights = useMemo(() => {
     // 1. Weak chapters aggregated from logged PYQ self-evaluations + missed interactive MCQs
     const weakChapterMap = new Map<string, { label: string; hits: number; subjectId?: string }>();
@@ -179,16 +335,42 @@ export function PyqScoreTrackerPanel({
       .sort((a, b) => b.hits - a.hits)
       .slice(0, 4);
 
-    // 2. Lowest-scoring / lagging subjects below target
+    // 2. Subjects averaging below target (logged papers OR ≥3 interactive MCQs)
     const weakSubjects = subjectStats
-      .filter((st) => st.avg !== null && st.avg < targetPercent)
-      .sort((a, b) => (a.avg ?? 0) - (b.avg ?? 0))
+      .filter((st) => {
+        if (st.loggedAvg !== null) return st.loggedAvg < targetPercent;
+        const attempted = st.diag?.mcqAttempted ?? 0;
+        const acc = st.diag?.mcqAccuracy ?? null;
+        return attempted >= 3 && acc !== null && acc < targetPercent;
+      })
+      .sort((a, b) => (a.effectiveAvg ?? 0) - (b.effectiveAvg ?? 0))
       .slice(0, 3);
 
-    // 3. Unattempted subjects in logged PYQs
-    const unattemptedSubjects = subjectStats.filter((st) => st.solved === 0);
+    // 3. Untouched / low-volume subjects
+    const unattemptedSubjects = subjectStats.filter(
+      (st) => st.combinedSolvedCount === 0 && st.interactiveQsCount === 0
+    );
 
-    // 4. Latest mistake notes
+    // 4. Grammar & Timer auto-audits
+    const actionNudges: string[] = [];
+    if (
+      interactiveSummary &&
+      interactiveSummary.grammarQuizAttempted >= 3 &&
+      interactiveSummary.grammarAccuracy !== null &&
+      interactiveSummary.grammarAccuracy < targetPercent
+    ) {
+      actionNudges.push(
+        `English Grammar Lab quiz is at ${interactiveSummary.grammarAccuracy}% — review missed drills`
+      );
+    }
+    if (interactiveSummary && interactiveSummary.timerSessionsCount === 0) {
+      actionNudges.push('Complete a timed Focus Shield / 3-Hr PYQ session to build exam stamina');
+    }
+    if (interactiveSummary && interactiveSummary.plannerCompletedChecks === 0) {
+      actionNudges.push('Check off today’s Dec 18 Board Planner revision & PYQ slot');
+    }
+
+    // 5. Latest mistake notes
     const recentNotes = scores
       .filter((s) => s.mistakesNote.trim().length > 0)
       .slice(0, 2);
@@ -197,6 +379,7 @@ export function PyqScoreTrackerPanel({
       topWeakChapters,
       weakSubjects,
       unattemptedSubjects,
+      actionNudges,
       recentNotes,
     };
   }, [scores, interactiveSummary, subjectStats, targetPercent, stream.subjects]);
@@ -332,53 +515,74 @@ export function PyqScoreTrackerPanel({
   }, [chartOpen, chartType, chartScores, targetPercent]);
 
   const solvedPct =
-    totalQueueCount > 0 ? Math.min(100, Math.round((scores.length / totalQueueCount) * 100)) : 0;
+    totalQueueCount > 0
+      ? Math.min(100, Math.round((totalCombinedPyqsDone / totalQueueCount) * 100))
+      : 0;
 
   const avgTone =
-    overallAvg === null
-      ? { color: 'text-[#1F080C] dark:text-[#FBF5E9]', label: 'No logs yet' }
-      : overallAvg >= 85
-      ? { color: 'text-emerald-700 dark:text-emerald-400', label: 'On Track (≥85%)' }
-      : overallAvg >= 70
-      ? { color: 'text-amber-700 dark:text-[#E5C158]', label: 'Steady (70–84%)' }
-      : { color: 'text-rose-700 dark:text-rose-400', label: 'Needs Focus (<70%)' };
+    scoreSummary.percent === null
+      ? { color: 'text-[#1F080C] dark:text-[#FBF5E9]', label: scoreSummary.sourceLabel }
+      : scoreSummary.percent >= 85
+      ? {
+          color: 'text-emerald-700 dark:text-emerald-400',
+          label: `On Track (≥85%) · ${scoreSummary.sourceLabel}`,
+        }
+      : scoreSummary.percent >= 70
+      ? {
+          color: 'text-amber-700 dark:text-[#E5C158]',
+          label: `Steady (70–84%) · ${scoreSummary.sourceLabel}`,
+        }
+      : {
+          color: 'text-rose-700 dark:text-rose-400',
+          label: `Needs Focus (<70%) · ${scoreSummary.sourceLabel}`,
+        };
 
   const targetGap =
-    overallAvg !== null ? Math.round((overallAvg - targetPercent) * 10) / 10 : null;
+    scoreSummary.percent !== null
+      ? Math.round((scoreSummary.percent - targetPercent) * 10) / 10
+      : null;
 
   const selectedSubjObj = stream.subjects.find((s) => s.id === selectedSubjectId);
 
   return (
     <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] p-5 sm:p-6 space-y-5">
-      {/* Top Action Header */}
+      {/* Top Auto-Synced Action Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
-            Score, Achievements &amp; Improvement Diagnostics
+            Auto-Fetched Score, Achievements &amp; Where to Improve
           </p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
             {stream.shortName} Board PYQs &amp; Dec 18 Routine
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
             <span className="font-mono tabular-nums">
-              Papers Logged: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{scores.length} / {totalQueueCount}</strong>
+              Interactive Qs Done:{' '}
+              <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
+                {interactiveSummary?.totalPracticed ?? 0}
+              </strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              Planner:{' '}
+              <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
+                {interactiveSummary?.plannerPercent ?? 0}%
+              </strong>
             </span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums inline-flex items-center gap-1">
-              <FileCheck2 className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
-              PDFs Auto-Attached: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{attachedPdfCount}</strong>
+              <Clock className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+              Focus:{' '}
+              <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
+                {interactiveSummary?.timerSessionsCount ?? 0} sessions ({interactiveSummary?.timerTotalMinutes ?? 0}m)
+              </strong>
             </span>
-            {interactiveSummary && interactiveSummary.mcqAttempted > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">
-                  Bank MCQs:{' '}
-                  <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
-                    {interactiveSummary.mcqCorrect}/{interactiveSummary.mcqAttempted}
-                  </strong>
-                </span>
-              </>
-            )}
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums inline-flex items-center gap-1">
+              <Flame className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+              Streak:{' '}
+              <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{effectiveStreak}d</strong>
+            </span>
           </div>
         </div>
 
@@ -392,33 +596,35 @@ export function PyqScoreTrackerPanel({
         </button>
       </div>
 
-      {/* 4 KPI Summary Cards (Score) */}
+      {/* 4 Auto-Fetched KPI Summary Cards (Score) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {/* KPI 1: Overall Average % */}
+        {/* KPI 1: Overall Score % */}
         <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-1">
           <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5C3B40] dark:text-[#D5BFA8]">
             Overall Score %
           </div>
           <div className={`font-mono tabular-nums text-2xl sm:text-3xl font-bold leading-none ${avgTone.color}`}>
-            {overallAvg !== null ? `${overallAvg}%` : '—'}
+            {scoreSummary.percent !== null ? `${scoreSummary.percent}%` : '—'}
           </div>
-          <div className={`text-xs font-semibold ${avgTone.color}`}>{avgTone.label}</div>
+          <div className={`text-[11px] font-semibold leading-snug ${avgTone.color}`}>
+            {avgTone.label}
+          </div>
         </div>
 
-        {/* KPI 2: Papers Solved X / Total + Progress Bar */}
+        {/* KPI 2: PYQs & Papers Solved + Progress Bar */}
         <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 flex flex-col justify-between gap-2">
           <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5C3B40] dark:text-[#D5BFA8]">
-            Papers Solved
+            Papers &amp; PYQs Done
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#1F080C] dark:text-[#FBF5E9] leading-none">
-              {scores.length}
+              {totalCombinedPyqsDone}
               <span className="text-sm font-normal text-[#5C3B40] dark:text-[#D5BFA8]">
                 /{totalQueueCount}
               </span>
             </span>
             <span className="font-mono tabular-nums text-xs font-semibold text-[#7A1222] dark:text-[#E5C158]">
-              {solvedPct}%
+              +{interactiveSummary?.totalPracticed ?? 0} Qs
             </span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-[#E5D8C5] dark:bg-[#3A0A12] overflow-hidden">
@@ -435,12 +641,18 @@ export function PyqScoreTrackerPanel({
             Highest Score
           </div>
           <div className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#7A1222] dark:text-[#E5C158] leading-none">
-            {highestEntry ? `${highestEntry.marksObtained}/${highestEntry.maxMarks}` : '—'}
+            {highestLoggedEntry
+              ? `${highestLoggedEntry.marksObtained}/${highestLoggedEntry.maxMarks}`
+              : bestAutoSubject
+              ? `${bestAutoSubject.mcqAccuracy}%`
+              : '—'}
           </div>
-          <div className="text-xs text-[#5C3B40] dark:text-[#D5BFA8] truncate">
-            {highestEntry
-              ? `${highestEntry.percent}% · ${highestEntry.subjectName} (${highestEntry.paperCode})`
-              : 'Log your first solved paper'}
+          <div className="text-[11px] text-[#5C3B40] dark:text-[#D5BFA8] truncate">
+            {highestLoggedEntry
+              ? `${highestLoggedEntry.percent}% · ${highestLoggedEntry.subjectName} (${highestLoggedEntry.paperCode})`
+              : bestAutoSubject
+              ? `Best Subject: ${bestAutoSubject.shortName} (${bestAutoSubject.mcqCorrect}/${bestAutoSubject.mcqAttempted} MCQs)`
+              : 'Auto-updates as you solve questions'}
           </div>
         </div>
 
@@ -502,7 +714,7 @@ export function PyqScoreTrackerPanel({
               ? `+${targetGap}%`
               : `${targetGap}%`}
           </div>
-          <div className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+          <div className="text-[11px] text-[#5C3B40] dark:text-[#D5BFA8]">
             {targetGap === null
               ? `Goal set to ${targetPercent}%`
               : targetGap >= 0
@@ -514,7 +726,7 @@ export function PyqScoreTrackerPanel({
 
       {/* Achievements & Where to Improve Two-Column Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Left: Achievements */}
+        {/* Left: Auto-Fetched Achievements */}
         <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -535,7 +747,7 @@ export function PyqScoreTrackerPanel({
                 className={`rounded-lg border px-3 py-2 flex items-start gap-2.5 transition-colors ${
                   ach.unlocked
                     ? 'border-emerald-500/45 bg-emerald-500/10'
-                    : 'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 opacity-80'
+                    : 'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 opacity-85'
                 }`}
               >
                 {ach.unlocked ? (
@@ -561,7 +773,7 @@ export function PyqScoreTrackerPanel({
           </div>
         </div>
 
-        {/* Right: Where to Improve */}
+        {/* Right: Auto-Fetched Where to Improve */}
         <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-3 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -572,19 +784,20 @@ export function PyqScoreTrackerPanel({
                 </h2>
               </div>
               <span className="text-[11px] font-mono text-[#5C3B40] dark:text-[#D5BFA8]">
-                Live Weak-Spot Audit
+                Auto-Synced Audit
               </span>
             </div>
 
             {improvementInsights.topWeakChapters.length === 0 &&
             improvementInsights.weakSubjects.length === 0 &&
-            improvementInsights.recentNotes.length === 0 ? (
+            improvementInsights.recentNotes.length === 0 &&
+            improvementInsights.actionNudges.length === 0 ? (
               <div className="rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 p-3.5 text-xs text-[#5C3B40] dark:text-[#D5BFA8] space-y-1.5">
                 <p className="font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
-                  No weak spots flagged yet
+                  Strong track — no weak spots flagged
                 </p>
                 <p>
-                  Start solving from the <strong className="text-[#7A1222] dark:text-[#E5C158]">Dec 18 Daily PYQ Routine</strong> below or test yourself in the Question Bank — weak chapters, score gaps below {targetPercent}%, and mistake notes will automatically surface here.
+                  Every chapter &amp; subject you practice meets your {targetPercent}% target. Keep solving from the Dec 18 Routine!
                 </p>
               </div>
             ) : (
@@ -627,11 +840,27 @@ export function PyqScoreTrackerPanel({
                           onClick={() => onSelectSubject(ws.subject.id)}
                           className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 text-[11px] font-semibold text-amber-900 dark:text-amber-200 cursor-pointer"
                         >
-                          {ws.subject.shortName}: {ws.avg}% (
-                          {Math.round(((ws.avg ?? 0) - targetPercent) * 10) / 10}%)
+                          {ws.subject.shortName}: {ws.effectiveAvg}% (
+                          {Math.round(((ws.effectiveAvg ?? 0) - targetPercent) * 10) / 10}%)
                         </button>
                       ))}
                     </div>
+                  </div>
+                )}
+
+                {improvementInsights.actionNudges.length > 0 && (
+                  <div className="rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 px-3 py-2 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#7A1222] dark:text-[#E5C158]">
+                      Recommended Next Focus
+                    </div>
+                    {improvementInsights.actionNudges.slice(0, 2).map((nudge, idx) => (
+                      <p
+                        key={idx}
+                        className="text-[11px] text-[#5C3B40] dark:text-[#D5BFA8]"
+                      >
+                        • {nudge}
+                      </p>
+                    ))}
                   </div>
                 )}
 
@@ -656,7 +885,7 @@ export function PyqScoreTrackerPanel({
 
           {improvementInsights.unattemptedSubjects.length > 0 && (
             <div className="pt-2 border-t border-[#E5D8C5] dark:border-[#D4AF37]/15 text-[11px] text-[#5C3B40] dark:text-[#D5BFA8] flex flex-wrap items-center gap-1.5">
-              <span>Not logged yet:</span>
+              <span>Not started yet:</span>
               {improvementInsights.unattemptedSubjects.map((u) => (
                 <button
                   key={u.subject.id}
@@ -675,7 +904,7 @@ export function PyqScoreTrackerPanel({
       {/* Subject-Wise Score Filter Strip */}
       <div className="space-y-2">
         <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C3B40] dark:text-[#D5BFA8]">
-          Filter Chart &amp; Daily Queue by Subject
+          Filter Score Chart &amp; Daily Routine by Subject
         </div>
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           <button
@@ -689,11 +918,11 @@ export function PyqScoreTrackerPanel({
           >
             <span>All Subjects</span>
             <span className="ml-1.5 font-mono tabular-nums opacity-85">
-              ({scores.length})
+              ({totalCombinedPyqsDone} PYQs · {interactiveSummary?.totalPracticed ?? 0} Qs)
             </span>
           </button>
 
-          {subjectStats.map(({ subject, solved, avg }) => {
+          {subjectStats.map(({ subject, effectiveAvg, combinedSolvedCount, interactiveQsCount }) => {
             const active = selectedSubjectId === subject.id;
             return (
               <button
@@ -710,7 +939,8 @@ export function PyqScoreTrackerPanel({
                   {subject.shortName} ({subject.code})
                 </span>
                 <span className="ml-1.5 font-mono tabular-nums opacity-90">
-                  · {avg !== null ? `${avg}%` : '—'} · {solved}
+                  · {effectiveAvg !== null ? `${effectiveAvg}%` : '—'} · {combinedSolvedCount}p
+                  {interactiveQsCount > 0 ? ` · ${interactiveQsCount}q` : ''}
                 </span>
               </button>
             );
@@ -798,10 +1028,10 @@ export function PyqScoreTrackerPanel({
             {chartScores.length === 0 ? (
               <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2] dark:bg-[#160306] py-6 px-4 text-center space-y-2">
                 <p className="text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
-                  No PYQ scores logged yet for this view
+                  No full paper logs plotted yet for this view
                 </p>
                 <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-                  Solve any paper in Split-Screen Mode or click “+ Quick Log Score” to plot your progress against your {targetPercent}% board target.
+                  Finish any paper in Interactive Solver Mode (auto-calculates marks!) or click “+ Quick Log Score” to chart your curve against {targetPercent}%.
                 </p>
               </div>
             ) : (

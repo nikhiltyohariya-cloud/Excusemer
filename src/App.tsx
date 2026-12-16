@@ -463,6 +463,9 @@ export default function App() {
           {section === 'papers' && (
             <StreamPyqPapersWorkspace
               stream={activeStream}
+              streamProgress={activeProgress}
+              grammarProgress={grammarProgress}
+              streakState={streakState}
               scores={pyqSolverScores}
               targetPercent={boardTargetPercent}
               streakDays={currentStreakDays}

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
   Check,
   CheckCircle2,
-  Download,
-  ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Maximize2,
   Minimize2,
@@ -14,39 +14,35 @@ import {
   RotateCcw,
   Shield,
   ShieldAlert,
+  Sparkles,
   Timer,
-  Upload,
   X,
+  XCircle,
 } from 'lucide-react';
-import { BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY } from '../../data/bundledPyqPdfs';
 import { BOARD_PYQ_PAPERS_BY_STREAM } from '../../data/commerceSciencePapers';
-import { DailyPyqQueueItem, PyqTargetMode } from '../../data/pyqSolverQueueData';
 import { StreamDefinition } from '../../data/multiStreamData';
+import { DailyPyqQueueItem, PyqTargetMode } from '../../data/pyqSolverQueueData';
 import { useFocusShield } from '../../hooks/useFocusShield';
-import {
-  generateBoardPyqPdfBlob,
-  selectQuestionsForSet,
-} from '../../utils/boardPyqPdfExporter';
+import { selectQuestionsForSet } from '../../utils/boardPyqPdfExporter';
 import { PyqScoreLogEntry } from '../../utils/multiStreamStorage';
-import {
-  formatFileSizeKb,
-  getPdfFromIndexedDb,
-  savePdfToIndexedDb,
-  StoredPyqPdfMeta,
-} from '../../utils/pyqPdfIndexedDb';
 
 interface SplitScreenSolverModalProps {
   item: DailyPyqQueueItem | null;
-  activeSlotKey: string; // primary item.id or an extra set slotKey
-  activeFileName: string;
+  activeSlotKey: string;
+  activeTitle: string;
   stream: StreamDefinition;
   existingScore?: PyqScoreLogEntry;
+  mcqAnswers: Record<string, { selectedIndex: number; isCorrect: boolean }>;
+  practicedSubjectiveIds: string[];
+  subjectiveNotes: Record<string, string>;
+  onSelectMcqOption: (questionId: string, optIdx: number, correctIdx: number) => void;
+  onTogglePracticedSubjective: (questionId: string) => void;
+  onUpdateNote: (questionId: string, text: string) => void;
   onClose: () => void;
-  onPdfAttached: (slotKey: string, meta: StoredPyqPdfMeta) => void;
   onSaveScore: (entry: PyqScoreLogEntry) => void;
 }
 
-type MobileTab = 'pdf' | 'timer' | 'evaluate';
+type MobileTab = 'paper' | 'timer' | 'evaluate';
 
 function playFinishChime() {
   try {
@@ -77,37 +73,39 @@ function playFinishChime() {
 export function SplitScreenSolverModal({
   item,
   activeSlotKey,
-  activeFileName,
+  activeTitle,
   stream,
   existingScore,
+  mcqAnswers,
+  practicedSubjectiveIds,
+  subjectiveNotes,
+  onSelectMcqOption,
+  onTogglePracticedSubjective,
+  onUpdateNote,
   onClose,
-  onPdfAttached,
   onSaveScore,
 }: SplitScreenSolverModalProps) {
-  const [mobileTab, setMobileTab] = useState<MobileTab>('pdf');
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-  const [pdfMeta, setPdfMeta] = useState<StoredPyqPdfMeta | null>(null);
-  const [pdfSourceKind, setPdfSourceKind] = useState<'custom' | 'official' | 'bank'>('bank');
-  const [pdfSourceLabel, setPdfSourceLabel] = useState<string>('');
-  const [loadingPdf, setLoadingPdf] = useState(false);
-  const [includeBankSolutions, setIncludeBankSolutions] = useState(false);
-  const [viewerMode, setViewerMode] = useState<'pdf' | 'sheet'>('pdf');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('paper');
+  const [questionFilter, setQuestionFilter] = useState<'all' | 'mcq' | 'subjective'>('all');
+  const [showAllSolutions, setShowAllSolutions] = useState(false);
+  const [revealedIds, setRevealedIds] = useState<string[]>([]);
 
   const [mode, setMode] = useState<PyqTargetMode>('Full 3-Hr Paper');
   const [secondsLeft, setSecondsLeft] = useState(180 * 60);
   const [isRunning, setIsRunning] = useState(false);
   const [showEvalForm, setShowEvalForm] = useState(false);
 
-  // Self-evaluation form state
+  // Evaluation form state (auto-synced from solved Qs unless manually edited)
   const [marksObtained, setMarksObtained] = useState('');
+  const [manualMarksTouched, setManualMarksTouched] = useState(false);
   const [maxMarks, setMaxMarks] = useState(80);
   const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
   const [customWeakTags, setCustomWeakTags] = useState('');
   const [mistakesNote, setMistakesNote] = useState('');
+  const [manualNoteTouched, setManualNoteTouched] = useState(false);
   const [evalError, setEvalError] = useState<string | null>(null);
   const [evalSavedNotice, setEvalSavedNotice] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const focusShield = useFocusShield(isRunning);
 
   const subjectDef = useMemo(
@@ -115,29 +113,6 @@ export function SplitScreenSolverModal({
       stream.subjects.find((s) => s.id === item?.subjectId) ?? stream.subjects[0],
     [stream.subjects, item?.subjectId]
   );
-
-  // Initialize timer, evaluation defaults & PDF blob from IndexedDB when opened
-  useEffect(() => {
-    if (!item) return;
-
-    setMode(item.targetMode);
-    const totalSecs = item.defaultDurationMinutes * 60;
-    setSecondsLeft(totalSecs);
-    setIsRunning(false);
-    setShowEvalForm(false);
-    setEvalSavedNotice(false);
-    setEvalError(null);
-    setMaxMarks(item.defaultMaxMarks);
-    setMarksObtained(existingScore ? String(existingScore.marksObtained) : '');
-    setSelectedChapters(existingScore?.weakChapters ?? []);
-    setCustomWeakTags('');
-    setMistakesNote(existingScore?.mistakesNote ?? '');
-    setMobileTab('pdf');
-    setIncludeBankSolutions(false);
-    setViewerMode('pdf');
-    focusShield.resetDistractions();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item?.id, activeSlotKey]);
 
   const bankPaper = useMemo(() => {
     if (!item) return null;
@@ -155,107 +130,124 @@ export function SplitScreenSolverModal({
     return Math.max(1, item.dayNumber + extraOffset);
   }, [item, activeSlotKey]);
 
-  const bankQuestions = useMemo(() => {
+  const paperQuestions = useMemo(() => {
     if (!bankPaper) return [];
     return selectQuestionsForSet(bankPaper, bankSetSeed, 24);
   }, [bankPaper, bankSetSeed]);
 
-  // 3-Tier Auto-Attachment Loader:
-  // 1) Custom PDF in IndexedDB -> 2) Restored Official CBSE Archive PDF -> 3) Built-in CBSE Bank PDF (jsPDF Blob)
-  useEffect(() => {
-    if (!item) return;
-    let revokedUrl: string | null = null;
-    let active = true;
-    setLoadingPdf(true);
+  const filteredQuestions = useMemo(() => {
+    if (questionFilter === 'all') return paperQuestions;
+    return paperQuestions.filter((q) => q.type === questionFilter);
+  }, [paperQuestions, questionFilter]);
 
-    (async () => {
-      try {
-        const rec = await getPdfFromIndexedDb(activeSlotKey);
-        if (!active) return;
+  // Live auto-computation from interactive MCQ & subjective answers in this paper
+  const livePaperMetrics = useMemo(() => {
+    let mcqTotal = 0;
+    let mcqAttempted = 0;
+    let mcqCorrect = 0;
+    let subjTotal = 0;
+    let subjPracticed = 0;
+    let rawPossibleMarks = 0;
+    let rawEarnedMarks = 0;
+    const missedChaptersSet = new Set<string>();
+    const missedSummaryList: string[] = [];
 
-        if (rec) {
-          const url = URL.createObjectURL(rec.blob);
-          revokedUrl = url;
-          setPdfUrl(url);
-          setPdfSourceKind('custom');
-          setPdfSourceLabel(`${formatFileSizeKb(rec.sizeBytes)} · Custom IndexedDB PDF`);
-          setPdfMeta({
-            slotKey: rec.slotKey,
-            fileName: rec.fileName,
-            sizeBytes: rec.sizeBytes,
-            mimeType: rec.mimeType,
-            updatedAtISO: rec.updatedAtISO,
-          });
-          return;
-        }
-
-        const bundledOfficial = BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY[activeSlotKey];
-        if (bundledOfficial) {
-          const res = await fetch(bundledOfficial.publicPath);
-          if (res.ok) {
-            const blob = await res.blob();
-            if (!active) return;
-            const url = URL.createObjectURL(blob);
-            revokedUrl = url;
-            setPdfUrl(url);
-            setPdfSourceKind('official');
-            setPdfSourceLabel(
-              `${formatFileSizeKb(blob.size || bundledOfficial.sizeBytes)} · Official ${bundledOfficial.cbseYear} Auto-Attached`
-            );
-            setPdfMeta({
-              slotKey: activeSlotKey,
-              fileName: bundledOfficial.fileName,
-              sizeBytes: blob.size || bundledOfficial.sizeBytes,
-              mimeType: 'application/pdf',
-              updatedAtISO: new Date().toISOString(),
-            });
-            return;
+    for (const q of paperQuestions) {
+      rawPossibleMarks += q.marks;
+      if (q.type === 'mcq') {
+        mcqTotal += 1;
+        const ans = mcqAnswers[q.id];
+        if (ans) {
+          mcqAttempted += 1;
+          if (ans.isCorrect) {
+            mcqCorrect += 1;
+            rawEarnedMarks += q.marks;
+          } else {
+            missedChaptersSet.add(q.chapter);
+            missedSummaryList.push(`Q${q.number} (${q.chapter})`);
           }
         }
-
-        if (bankPaper) {
-          const blob = generateBoardPyqPdfBlob(bankPaper, {
-            paperCodeOrTitle: activeFileName,
-            setSeed: bankSetSeed,
-            includeAnswers: includeBankSolutions,
-            questionLimit: 24,
-            dateLabel: `${item.dateShort} (${item.weekday})`,
-          });
-          if (!active) return;
-          const url = URL.createObjectURL(blob);
-          revokedUrl = url;
-          setPdfUrl(url);
-          setPdfSourceKind('bank');
-          setPdfSourceLabel(
-            `${formatFileSizeKb(blob.size)} · Built-in CBSE Bank PDF (${bankQuestions.length} PYQs)`
-          );
-          setPdfMeta({
-            slotKey: activeSlotKey,
-            fileName: activeFileName,
-            sizeBytes: blob.size,
-            mimeType: 'application/pdf',
-            updatedAtISO: new Date().toISOString(),
-          });
-          return;
+      } else {
+        subjTotal += 1;
+        if (practicedSubjectiveIds.includes(q.id)) {
+          subjPracticed += 1;
+          rawEarnedMarks += q.marks;
         }
-
-        setPdfUrl(null);
-        setPdfMeta(null);
-      } catch {
-        if (active) {
-          setPdfUrl(null);
-          setPdfMeta(null);
-        }
-      } finally {
-        if (active) setLoadingPdf(false);
       }
-    })();
+    }
 
-    return () => {
-      active = false;
-      if (revokedUrl) URL.revokeObjectURL(revokedUrl);
+    const totalAttempted = mcqAttempted + subjPracticed;
+    const paperMax = item?.defaultMaxMarks ?? maxMarks;
+    const estimatedScaledMarks =
+      rawPossibleMarks > 0 && totalAttempted > 0
+        ? Math.round(((rawEarnedMarks / rawPossibleMarks) * paperMax) * 2) / 2
+        : null;
+
+    return {
+      mcqTotal,
+      mcqAttempted,
+      mcqCorrect,
+      subjTotal,
+      subjPracticed,
+      totalAttempted,
+      estimatedScaledMarks,
+      missedChapters: Array.from(missedChaptersSet),
+      missedSummary:
+        missedSummaryList.length > 0
+          ? `Missed MCQs in: ${missedSummaryList.slice(0, 4).join(', ')}${
+              missedSummaryList.length > 4 ? ` (+${missedSummaryList.length - 4} more)` : ''
+            }`
+          : '',
     };
-  }, [item, activeSlotKey, activeFileName, bankPaper, bankSetSeed, bankQuestions.length, includeBankSolutions]);
+  }, [paperQuestions, mcqAnswers, practicedSubjectiveIds, item?.defaultMaxMarks, maxMarks]);
+
+  // Reset modal session when opening a different slot
+  useEffect(() => {
+    if (!item) return;
+
+    setMode(item.targetMode);
+    setSecondsLeft(item.defaultDurationMinutes * 60);
+    setIsRunning(false);
+    setShowEvalForm(false);
+    setEvalSavedNotice(false);
+    setEvalError(null);
+    setQuestionFilter('all');
+    setShowAllSolutions(false);
+    setRevealedIds([]);
+    setMaxMarks(item.defaultMaxMarks);
+    setManualMarksTouched(Boolean(existingScore));
+    setMarksObtained(existingScore ? String(existingScore.marksObtained) : '');
+    setSelectedChapters(existingScore?.weakChapters ?? []);
+    setCustomWeakTags('');
+    setManualNoteTouched(Boolean(existingScore?.mistakesNote));
+    setMistakesNote(existingScore?.mistakesNote ?? '');
+    setMobileTab('paper');
+    focusShield.resetDistractions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.id, activeSlotKey]);
+
+  // Auto-sync score, weak chapters & mistake notes from solved questions inside the Solver
+  useEffect(() => {
+    if (!item) return;
+    if (!manualMarksTouched && livePaperMetrics.estimatedScaledMarks !== null) {
+      setMarksObtained(String(livePaperMetrics.estimatedScaledMarks));
+    }
+    if (livePaperMetrics.missedChapters.length > 0) {
+      setSelectedChapters((prev) =>
+        Array.from(new Set([...prev, ...livePaperMetrics.missedChapters]))
+      );
+    }
+    if (!manualNoteTouched && livePaperMetrics.missedSummary) {
+      setMistakesNote(livePaperMetrics.missedSummary);
+    }
+  }, [
+    item,
+    livePaperMetrics.estimatedScaledMarks,
+    livePaperMetrics.missedChapters,
+    livePaperMetrics.missedSummary,
+    manualMarksTouched,
+    manualNoteTouched,
+  ]);
 
   // Countdown tick
   useEffect(() => {
@@ -306,17 +298,20 @@ export function SplitScreenSolverModal({
     setIsRunning((r) => !r);
   };
 
-  const handleAttachSinglePdf = async (file: File | undefined) => {
-    if (!file) return;
-    const meta = await savePdfToIndexedDb(activeSlotKey, file, file.name);
-    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-    const nextUrl = URL.createObjectURL(file);
-    setPdfUrl(nextUrl);
-    setPdfMeta(meta);
-    setPdfSourceKind('custom');
-    setPdfSourceLabel(`${formatFileSizeKb(meta.sizeBytes)} · Custom IndexedDB PDF`);
-    setViewerMode('pdf');
-    onPdfAttached(activeSlotKey, meta);
+  const handleAutoFetchFromPaper = () => {
+    if (livePaperMetrics.estimatedScaledMarks !== null) {
+      setMarksObtained(String(livePaperMetrics.estimatedScaledMarks));
+      setManualMarksTouched(false);
+    }
+    if (livePaperMetrics.missedChapters.length > 0) {
+      setSelectedChapters((prev) =>
+        Array.from(new Set([...prev, ...livePaperMetrics.missedChapters]))
+      );
+    }
+    if (livePaperMetrics.missedSummary) {
+      setMistakesNote(livePaperMetrics.missedSummary);
+      setManualNoteTouched(false);
+    }
   };
 
   const handleSaveEvaluation = (e: React.FormEvent) => {
@@ -329,7 +324,7 @@ export function SplitScreenSolverModal({
       parsedMarks < 0 ||
       parsedMarks > parsedMax
     ) {
-      setEvalError(`Enter valid marks between 0 and ${parsedMax}.`);
+      setEvalError(`Enter valid marks between 0 and ${parsedMax} (or attempt questions on the left to auto-calculate).`);
       return;
     }
 
@@ -348,7 +343,7 @@ export function SplitScreenSolverModal({
       subjectId: item.subjectId,
       subjectName: item.subjectName,
       subjectCode: item.subjectCode,
-      paperCode: pdfMeta?.fileName ?? activeFileName,
+      paperCode: activeTitle,
       marksObtained: parsedMarks,
       maxMarks: parsedMax,
       percent,
@@ -361,12 +356,16 @@ export function SplitScreenSolverModal({
     setEvalError(null);
   };
 
+  const cleanChapterOptions = Array.from(
+    new Set([...subjectDef.chapters, ...livePaperMetrics.missedChapters])
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col bg-[#FAF7F2] text-[#1F080C] dark:bg-[#160306] dark:text-[#FBF5E9]"
       role="dialog"
       aria-modal="true"
-      aria-label={`Split-Screen PYQ Solver for ${activeFileName}`}
+      aria-label={`Interactive PYQ Solver for ${activeTitle}`}
     >
       {/* Top Bar */}
       <header className="shrink-0 border-b border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -376,7 +375,7 @@ export function SplitScreenSolverModal({
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158] truncate">
               {item.dateShort} ({item.weekday}) · {item.subjectName} ({item.subjectCode})
             </div>
-            <h2 className="text-sm sm:text-base font-bold truncate">{activeFileName}</h2>
+            <h2 className="text-sm sm:text-base font-bold truncate">{activeTitle}</h2>
           </div>
         </div>
 
@@ -416,9 +415,9 @@ export function SplitScreenSolverModal({
       <div className="lg:hidden shrink-0 grid grid-cols-3 border-b border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B]">
         {(
           [
-            { id: 'pdf', label: 'Paper PDF' },
+            { id: 'paper', label: `Questions (${paperQuestions.length})` },
             { id: 'timer', label: `Timer (${formattedClock})` },
-            { id: 'evaluate', label: 'Evaluate' },
+            { id: 'evaluate', label: 'Score & Log' },
           ] as { id: MobileTab; label: string }[]
         ).map((tab) => (
           <button
@@ -438,203 +437,237 @@ export function SplitScreenSolverModal({
 
       {/* Main Split Body */}
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
-        {/* LEFT PANE: Embedded PDF Viewer */}
+        {/* LEFT PANE: Interactive Question Paper Solver */}
         <section
-          className={`lg:col-span-7 flex flex-col min-h-0 border-r border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#F3ECE0]/60 dark:bg-[#120205] ${
-            mobileTab === 'pdf' ? 'flex' : 'hidden lg:flex'
+          className={`lg:col-span-7 flex flex-col min-h-0 border-r border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#120205] ${
+            mobileTab === 'paper' ? 'flex' : 'hidden lg:flex'
           }`}
         >
-          {/* PDF Toolbar */}
+          {/* Paper Filter & Live Tally Toolbar */}
           <div className="shrink-0 px-4 py-2.5 border-b border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white dark:bg-[#24060B] flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="min-w-0 truncate text-[#5C3B40] dark:text-[#D5BFA8]">
-              {pdfMeta ? (
-                <>
-                  <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{pdfMeta.fileName}</strong>{' '}
-                  · {pdfSourceLabel}
-                </>
-              ) : (
-                <>Preparing <strong>{activeFileName}</strong>...</>
-              )}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(
+                [
+                  { id: 'all', label: `All (${paperQuestions.length})` },
+                  { id: 'mcq', label: `MCQs (${livePaperMetrics.mcqTotal})` },
+                  { id: 'subjective', label: `Subjective (${livePaperMetrics.subjTotal})` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setQuestionFilter(f.id)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                    questionFilter === f.id
+                      ? 'border-[#7A1222] dark:border-[#E5C158] bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+                      : 'border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-[#5C3B40] dark:text-[#D5BFA8]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              {pdfSourceKind === 'bank' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setViewerMode((m) => (m === 'pdf' ? 'sheet' : 'pdf'))
-                    }
-                    className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
-                    <span>{viewerMode === 'pdf' ? 'Text Sheet' : 'PDF View'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIncludeBankSolutions((v) => !v)}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
-                      includeBankSolutions
-                        ? 'border-emerald-600 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
-                        : 'border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-[#5C3B40] dark:text-[#D5BFA8]'
-                    }`}
-                  >
-                    {includeBankSolutions ? 'Solutions On' : 'Answer Key'}
-                  </button>
-                </>
-              )}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-mono tabular-nums text-[11px] text-[#5C3B40] dark:text-[#D5BFA8]">
+                MCQ: <strong>{livePaperMetrics.mcqCorrect}/{livePaperMetrics.mcqAttempted}</strong> · Subj:{' '}
+                <strong>{livePaperMetrics.subjPracticed}/{livePaperMetrics.subjTotal}</strong>
+              </span>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,application/pdf"
-                className="hidden"
-                onChange={(e) => void handleAttachSinglePdf(e.target.files?.[0])}
-              />
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                onClick={() => setShowAllSolutions((s) => !s)}
+                className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  showAllSolutions
+                    ? 'border-emerald-600 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                    : 'border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-[#7A1222] dark:text-[#E5C158]'
+                }`}
               >
-                <Upload className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
-                <span>Replace PDF</span>
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>{showAllSolutions ? 'Hide Answer Key' : 'Answer Key'}</span>
               </button>
-
-              {pdfUrl && (
-                <>
-                  <a
-                    href={pdfUrl}
-                    download={pdfMeta?.fileName ?? activeFileName}
-                    className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
-                    <span>Save PDF</span>
-                  </a>
-                  <a
-                    href={pdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Full View</span>
-                  </a>
-                </>
-              )}
             </div>
           </div>
 
-          {/* Embedded Viewer Body */}
-          <div className="flex-1 min-h-0 relative overflow-hidden">
-            {loadingPdf ? (
-              <div className="h-full flex items-center justify-center text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-                Preparing PYQ PDF for offline viewer...
-              </div>
-            ) : pdfSourceKind === 'bank' && viewerMode === 'sheet' ? (
-              <div className="h-full overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#FAF7F2] dark:bg-[#160306]">
-                <div className="rounded-xl border border-[#D4AF37]/35 bg-white dark:bg-[#24060B] p-4 space-y-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158]">
-                    {item.subjectName} ({item.subjectCode}) · {activeFileName}
-                  </div>
-                  <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-                    Showing {bankQuestions.length} Board PYQs · Max Marks /{item.defaultMaxMarks} · Toggle &ldquo;Answer Key&rdquo; above after completing the paper.
-                  </p>
-                </div>
+          {/* Scrollable Question Cards */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+            {filteredQuestions.map((q) => {
+              const mcqSaved = mcqAnswers[q.id];
+              const isPracticed = practicedSubjectiveIds.includes(q.id);
+              const isRevealed = showAllSolutions || revealedIds.includes(q.id);
 
-                {bankQuestions.map((q) => (
-                  <div
-                    key={q.id}
-                    className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 space-y-2 text-xs sm:text-sm"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#7A1222] dark:text-[#E5C158] font-bold">
-                      <span>
-                        Q{q.number}. Section {q.section} · {q.marks}M · {q.pyqYear}
-                      </span>
-                      <span className="font-sans font-medium text-[#5C3B40] dark:text-[#D5BFA8]">
-                        {q.chapter}
-                      </span>
+              return (
+                <article
+                  key={q.id}
+                  className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7A1222] dark:text-[#E5C158]">
+                      Q{q.number} · Sec {q.section} · {q.marks}M · {q.pyqYear} · {q.chapter}
                     </div>
-                    {q.passage && (
-                      <blockquote className="rounded-lg border-l-2 border-[#7A1222] dark:border-[#E5C158] bg-[#FAF7F2] dark:bg-[#160306] px-3 py-2 text-xs italic text-[#5C3B40] dark:text-[#D5BFA8]">
-                        {q.passage}
-                      </blockquote>
-                    )}
-                    <p className="font-medium text-[#1F080C] dark:text-[#FBF5E9] leading-relaxed">
-                      {q.prompt}
-                    </p>
-                    {q.type === 'mcq' && q.options && (
-                      <ul className="space-y-1 pl-2 text-xs text-[#3D181E] dark:text-[#E8D7C3]">
-                        {q.options.map((opt, idx) => (
-                          <li key={idx}>
-                            <strong>({String.fromCharCode(65 + idx)})</strong> {opt}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {includeBankSolutions && (
-                      <div className="pt-2 mt-2 border-t border-[#EFE5D7] dark:border-[#D4AF37]/20 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
-                        {q.type === 'mcq' && typeof q.correctOptionIndex === 'number' ? (
-                          <p>
-                            <strong>
-                              Ans: ({String.fromCharCode(65 + q.correctOptionIndex)})
-                            </strong>{' '}
-                            {q.explanation}
-                          </p>
+
+                    {q.type === 'mcq' && mcqSaved && (
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-bold ${
+                          mcqSaved.isCorrect
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        {mcqSaved.isCorrect ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Correct</span>
+                          </>
                         ) : (
                           <>
-                            <div className="font-bold">CBSE Marking Scheme:</div>
-                            <ul className="list-disc pl-4 space-y-0.5">
-                              {(q.markingScheme ?? []).map((pt, idx) => (
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Missed (Auto-tagged weak)</span>
+                          </>
+                        )}
+                      </span>
+                    )}
+
+                    {q.type === 'subjective' && (
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={isPracticed}
+                        onClick={() => onTogglePracticedSubjective(q.id)}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                          isPracticed
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                            : 'border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-[#1F080C] dark:text-[#FBF5E9]'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{isPracticed ? 'Solved' : 'Mark Solved'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {q.passage && (
+                    <blockquote className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2] dark:bg-[#160306] px-3.5 py-2.5 text-xs text-[#5C3B40] dark:text-[#D5BFA8] leading-relaxed">
+                      {q.passage}
+                    </blockquote>
+                  )}
+
+                  <p className="text-sm font-semibold text-[#1F080C] dark:text-[#FBF5E9] leading-relaxed">
+                    {q.prompt}
+                  </p>
+
+                  {q.type === 'mcq' && q.options && typeof q.correctOptionIndex === 'number' && (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {q.options.map((opt, idx) => {
+                          const letter = String.fromCharCode(65 + idx);
+                          const isSelected = mcqSaved?.selectedIndex === idx;
+                          const isRight = idx === q.correctOptionIndex;
+
+                          let cls =
+                            'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2]/60 dark:bg-[#160306]/70 hover:bg-[#FAF7F2] dark:hover:bg-[#3A0A12]/60 text-[#1F080C] dark:text-[#FBF5E9]';
+                          if (mcqSaved) {
+                            if (isRight) {
+                              cls =
+                                'border-emerald-600 bg-emerald-500/15 text-emerald-950 dark:text-emerald-100';
+                            } else if (isSelected && !isRight) {
+                              cls =
+                                'border-rose-600 bg-rose-500/15 text-rose-950 dark:text-rose-100';
+                            } else {
+                              cls =
+                                'border-[#E5D8C5]/60 dark:border-[#D4AF37]/10 bg-[#FAF7F2]/30 dark:bg-[#160306]/40 text-[#5C3B40] dark:text-[#C5AE98] opacity-75';
+                            }
+                          }
+
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() =>
+                                onSelectMcqOption(q.id, idx, q.correctOptionIndex!)
+                              }
+                              className={`min-h-[40px] px-3 py-2 rounded-xl border text-left flex items-start gap-2 text-xs transition-colors cursor-pointer ${cls}`}
+                            >
+                              <span className="font-mono font-bold shrink-0">{letter}.</span>
+                              <span className="flex-1 leading-snug">{opt}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {(mcqSaved || showAllSolutions) && (
+                        <div
+                          className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${
+                            mcqSaved && !mcqSaved.isCorrect
+                              ? 'border-rose-500/40 bg-rose-500/10 text-rose-950 dark:text-rose-100'
+                              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100'
+                          }`}
+                        >
+                          <strong>
+                            Ans ({String.fromCharCode(65 + q.correctOptionIndex)}):
+                          </strong>{' '}
+                          {q.explanation}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {q.type === 'subjective' && (
+                    <div className="space-y-2.5">
+                      <textarea
+                        rows={2}
+                        value={subjectiveNotes[q.id] ?? ''}
+                        onChange={(e) => onUpdateNote(q.id, e.target.value)}
+                        placeholder="Write your rough points, formulas, or outline here..."
+                        className="w-full rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2]/60 dark:bg-[#160306] px-3 py-2 text-xs text-[#1F080C] dark:text-[#FBF5E9] focus:outline-none focus:border-[#7A1222] dark:focus:border-[#E5C158]"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRevealedIds((prev) =>
+                            prev.includes(q.id)
+                              ? prev.filter((id) => id !== q.id)
+                              : [...prev, q.id]
+                          )
+                        }
+                        className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-[#7A1222]/40 dark:border-[#D4AF37]/40 bg-[#FAF7F2] dark:bg-[#160306] text-[#7A1222] dark:text-[#E5C158] text-xs font-semibold cursor-pointer"
+                      >
+                        {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        <span>{isRevealed ? 'Hide Marking Scheme' : 'Show CBSE Marking Scheme'}</span>
+                      </button>
+
+                      {isRevealed && (
+                        <div className="rounded-xl border border-[#D4AF37]/40 bg-[#FAF7F2] dark:bg-[#160306] p-3 space-y-2 text-xs">
+                          {q.markingScheme && q.markingScheme.length > 0 && (
+                            <ul className="list-disc pl-4 space-y-0.5 text-[#1F080C] dark:text-[#FBF5E9]">
+                              {q.markingScheme.map((pt, idx) => (
                                 <li key={idx}>{pt}</li>
                               ))}
                             </ul>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : pdfUrl ? (
-              <object
-                data={pdfUrl}
-                type="application/pdf"
-                className="w-full h-full min-h-[400px]"
-              >
-                <iframe
-                  src={pdfUrl}
-                  title={activeFileName}
-                  className="w-full h-full min-h-[400px] border-0"
-                />
-              </object>
-            ) : (
-              <div className="h-full flex flex-col items-center justify-center p-6 text-center space-y-3">
-                <FileText className="w-10 h-10 text-[#7A1222] dark:text-[#E5C158] opacity-80" />
-                <div className="space-y-1 max-w-md">
-                  <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-                    Attach {activeFileName}
-                  </h3>
-                  <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-                    Select your downloaded PDF file to store it offline in IndexedDB and view it side-by-side with the 3-hour exam timer.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>Choose PDF File</span>
-                </button>
-              </div>
-            )}
+                          )}
+                          {q.modelAnswer && (
+                            <p className="pt-1.5 border-t border-[#E5D8C5] dark:border-[#D4AF37]/15 text-[#5C3B40] dark:text-[#D5BFA8] leading-relaxed whitespace-pre-line">
+                              <strong className="text-emerald-700 dark:text-emerald-400">
+                                Model Answer:{' '}
+                              </strong>
+                              {q.modelAnswer}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         </section>
 
-        {/* RIGHT PANE: Exam Timer + Focus Shield + Self-Evaluation Form */}
+        {/* RIGHT PANE: Exam Timer + Focus Shield + Auto-Fetched Self-Evaluation */}
         <section
           className={`lg:col-span-5 flex flex-col min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 bg-white dark:bg-[#24060B] ${
-            mobileTab !== 'pdf' ? 'flex' : 'hidden lg:flex'
+            mobileTab !== 'paper' ? 'flex' : 'hidden lg:flex'
           }`}
         >
           {/* Timer + Focus Shield Section */}
@@ -741,24 +774,26 @@ export function SplitScreenSolverModal({
               onClick={() => {
                 setIsRunning(false);
                 setShowEvalForm(true);
+                handleAutoFetchFromPaper();
                 setMobileTab('evaluate');
               }}
               className="w-full min-h-[42px] rounded-xl border border-[#7A1222] dark:border-[#E5C158] text-[#7A1222] dark:text-[#E5C158] hover:bg-[#7A1222]/10 dark:hover:bg-[#D4AF37]/10 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Finish Paper &amp; Open Self-Evaluation Form</span>
+              <span>Finish Paper &amp; Auto-Calculate Score</span>
             </button>
           </div>
 
-          {/* Self-Evaluation Form */}
+          {/* Self-Evaluation Form (Auto-Fetched from Left Pane) */}
           <div
             className={`pt-3 border-t border-[#EFE5D7] dark:border-[#D4AF37]/20 space-y-3 ${
               showEvalForm || mobileTab === 'evaluate' ? 'block' : 'hidden lg:block'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-                Self-Evaluation &amp; Mistake Log
+              <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9] inline-flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
+                <span>Auto-Fetched Score &amp; Mistakes</span>
               </h3>
               <span className="font-mono text-[11px] text-[#5C3B40] dark:text-[#D5BFA8]">
                 Elapsed: {elapsedMins}m
@@ -768,7 +803,7 @@ export function SplitScreenSolverModal({
             {evalSavedNotice && (
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Score &amp; weak chapters saved to your Score Tracker!</span>
+                <span>Score, Achievements &amp; Weak Spots updated on your PYQ dashboard!</span>
               </div>
             )}
 
@@ -787,6 +822,7 @@ export function SplitScreenSolverModal({
                     value={marksObtained}
                     onChange={(e) => {
                       setMarksObtained(e.target.value);
+                      setManualMarksTouched(true);
                       setEvalSavedNotice(false);
                       setEvalError(null);
                     }}
@@ -812,10 +848,10 @@ export function SplitScreenSolverModal({
 
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold text-[#5C3B40] dark:text-[#D5BFA8] block">
-                  Weak Chapters Tagged
+                  Weak Chapters (auto-tagged from missed MCQs + manual)
                 </span>
                 <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                  {subjectDef.chapters.map((ch) => {
+                  {cleanChapterOptions.map((ch) => {
                     const active = selectedChapters.includes(ch);
                     return (
                       <button
@@ -854,8 +890,11 @@ export function SplitScreenSolverModal({
                 <textarea
                   rows={2}
                   value={mistakesNote}
-                  onChange={(e) => setMistakesNote(e.target.value)}
-                  placeholder="Note missing NCERT value points, map errors, or time traps..."
+                  onChange={(e) => {
+                    setMistakesNote(e.target.value);
+                    setManualNoteTouched(true);
+                  }}
+                  placeholder="Auto-filled from missed questions, or write custom revision reminders..."
                   className="w-full px-3 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-xs"
                 />
               </label>
@@ -870,7 +909,7 @@ export function SplitScreenSolverModal({
                 type="submit"
                 className="w-full min-h-[42px] rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs font-bold cursor-pointer transition-colors"
               >
-                Save Score &amp; Mistakes to Tracker
+                Save Paper Score to Dashboard
               </button>
             </form>
           </div>

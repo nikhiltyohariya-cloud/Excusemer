@@ -19,13 +19,23 @@ import {
   BOARD_PYQ_PAPERS_BY_STREAM,
   BoardPyqPaper,
 } from '../../data/commerceSciencePapers';
+import { GRAMMAR_RULES } from '../../data/englishGrammarData';
 import { buildDailyPyqQueue } from '../../data/pyqSolverQueueData';
 import { exportBoardPyqPaperToPdf } from '../../utils/boardPyqPdfExporter';
-import { PyqScoreLogEntry } from '../../utils/multiStreamStorage';
+import {
+  computeCurrentStreak,
+  computeStreamStats,
+  GrammarLabProgressState,
+  loadStreamTimerSessions,
+  MultiStreamStreakState,
+  PyqScoreLogEntry,
+  StreamProgressData,
+} from '../../utils/multiStreamStorage';
 import { DailyPyqSolverWorkspace } from './DailyPyqSolverWorkspace';
 import {
   InteractivePyqDiagnosticSummary,
   PyqScoreTrackerPanel,
+  SubjectDiagnosticStat,
 } from './PyqScoreTrackerPanel';
 import { QuickScoreLogModal } from './QuickScoreLogModal';
 
@@ -67,6 +77,9 @@ function savePyqProgress(store: BoardPyqProgressStore): void {
 
 interface StreamPyqPapersWorkspaceProps {
   stream: StreamDefinition;
+  streamProgress: StreamProgressData;
+  grammarProgress: GrammarLabProgressState;
+  streakState: MultiStreamStreakState;
   scores: PyqScoreLogEntry[];
   targetPercent: number;
   streakDays: number;
@@ -80,6 +93,9 @@ type PyqSectionMode = 'routine' | 'bank';
 
 export function StreamPyqPapersWorkspace({
   stream,
+  streamProgress,
+  grammarProgress,
+  streakState,
   scores,
   targetPercent,
   streakDays,
@@ -134,44 +150,119 @@ export function StreamPyqPapersWorkspace({
     }
   };
 
-  // Interactive Question Bank summary feeding Achievements + Where to Improve
+  // Auto-fetch unified diagnostics across Question Bank, Interactive Solver, Planner, Focus Timer, Grammar Lab & Streak
   const interactiveSummary = useMemo<InteractivePyqDiagnosticSummary>(() => {
     let mcqAttempted = 0;
     let mcqCorrect = 0;
     let subjPracticed = 0;
     const missMap = new Map<string, { chapter: string; subjectName: string; missCount: number }>();
+    const subjectDiagnostics: SubjectDiagnosticStat[] = [];
 
-    for (const p of papers) {
-      for (const q of p.questions) {
-        if (q.type === 'mcq') {
-          const ans = store.mcqAnswers[q.id];
-          if (ans) {
-            mcqAttempted += 1;
-            if (ans.isCorrect) {
-              mcqCorrect += 1;
-            } else {
-              const key = `${p.name}::${q.chapter}`;
-              const prev = missMap.get(key);
-              missMap.set(key, {
-                chapter: q.chapter,
-                subjectName: p.name,
-                missCount: (prev?.missCount ?? 0) + 1,
-              });
+    for (const subj of stream.subjects) {
+      const p = papers.find((paper) => paper.subjectKey === subj.id);
+      let subjMcqAttempted = 0;
+      let subjMcqCorrect = 0;
+      let subjPracticedCount = 0;
+      let subjTotalCount = 0;
+
+      if (p) {
+        for (const q of p.questions) {
+          if (q.type === 'mcq') {
+            const ans = store.mcqAnswers[q.id];
+            if (ans) {
+              mcqAttempted += 1;
+              subjMcqAttempted += 1;
+              if (ans.isCorrect) {
+                mcqCorrect += 1;
+                subjMcqCorrect += 1;
+              } else {
+                const key = `${p.name}::${q.chapter}`;
+                const prev = missMap.get(key);
+                missMap.set(key, {
+                  chapter: q.chapter,
+                  subjectName: p.name,
+                  missCount: (prev?.missCount ?? 0) + 1,
+                });
+              }
+            }
+          } else {
+            subjTotalCount += 1;
+            if (store.practicedSubjectiveIds.includes(q.id)) {
+              subjPracticed += 1;
+              subjPracticedCount += 1;
             }
           }
-        } else if (store.practicedSubjectiveIds.includes(q.id)) {
-          subjPracticed += 1;
         }
       }
+
+      subjectDiagnostics.push({
+        subjectId: subj.id,
+        subjectName: subj.name,
+        shortName: subj.shortName,
+        code: subj.code,
+        mcqAttempted: subjMcqAttempted,
+        mcqCorrect: subjMcqCorrect,
+        mcqAccuracy:
+          subjMcqAttempted > 0
+            ? Math.round((subjMcqCorrect / subjMcqAttempted) * 1000) / 10
+            : null,
+        subjPracticed: subjPracticedCount,
+        subjTotal: subjTotalCount,
+        plannerPyqCount: streamProgress.pyqCounts[subj.id] ?? 0,
+        plannerTargetPyqs: subj.defaultTargetPyqs,
+      });
     }
+
+    const plannerStats = computeStreamStats(streamId, streamProgress);
+    const timerSessions = loadStreamTimerSessions(streamId);
+    const timerTotalMinutes = timerSessions.reduce((acc, s) => acc + s.minutes, 0);
+
+    const grammarAnswers = Object.values(grammarProgress.quizAnswers);
+    const grammarQuizAttempted = grammarAnswers.length;
+    const grammarQuizCorrect = grammarAnswers.filter((a) => a.isCorrect).length;
+    const grammarAccuracy =
+      grammarQuizAttempted > 0
+        ? Math.round((grammarQuizCorrect / grammarQuizAttempted) * 1000) / 10
+        : null;
+
+    const currentStreakDays = Math.max(
+      streakDays,
+      computeCurrentStreak(streakState.activeDates)
+    );
 
     return {
       totalPracticed: mcqAttempted + subjPracticed,
       mcqAttempted,
       mcqCorrect,
+      mcqAccuracy:
+        mcqAttempted > 0 ? Math.round((mcqCorrect / mcqAttempted) * 1000) / 10 : null,
       weakChapters: Array.from(missMap.values()),
+      subjectDiagnostics,
+      plannerPercent: plannerStats.percent,
+      plannerCompletedChecks: plannerStats.completedChecks,
+      plannerTotalChecks: plannerStats.totalChecks,
+      plannerPyqsTotal: plannerStats.totalPyqs,
+      plannerTargetPyqsTotal: plannerStats.totalTargetPyqs,
+      timerSessionsCount: timerSessions.length,
+      timerTotalMinutes,
+      grammarRulesLearned: grammarProgress.learnedRuleIds.length,
+      grammarRulesTotal: GRAMMAR_RULES.length,
+      grammarQuizAttempted,
+      grammarQuizCorrect,
+      grammarAccuracy,
+      currentStreakDays,
+      bestStreakDays: Math.max(streakState.bestStreak, currentStreakDays),
     };
-  }, [papers, store]);
+  }, [
+    stream.subjects,
+    streamId,
+    papers,
+    store,
+    streamProgress,
+    grammarProgress,
+    streakState,
+    streakDays,
+  ]);
 
   const activePaper: BoardPyqPaper =
     papers.find((p) => p.id === selectedPaperId) ?? papers[0];
@@ -324,7 +415,6 @@ export function StreamPyqPapersWorkspace({
         stream={stream}
         scores={scores}
         totalQueueCount={queue.length}
-        attachedPdfCount={queue.length}
         selectedSubjectId={trackerSubjectId}
         targetPercent={targetPercent}
         streakDays={streakDays}
@@ -369,6 +459,12 @@ export function StreamPyqPapersWorkspace({
           targetPercent={targetPercent}
           hideTopTracker
           controlledSubjectId={trackerSubjectId}
+          mcqAnswers={store.mcqAnswers}
+          practicedSubjectiveIds={store.practicedSubjectiveIds}
+          subjectiveNotes={store.notes}
+          onSelectMcqOption={handleSelectMcqOption}
+          onTogglePracticedSubjective={handleTogglePracticedSubjective}
+          onUpdateNote={handleUpdateNote}
           onControlledSelectSubject={handleSelectTrackerSubject}
           onUpdateTargetPercent={onUpdateTargetPercent}
           onAddScore={onAddScore}
