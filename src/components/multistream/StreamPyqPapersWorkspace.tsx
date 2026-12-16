@@ -2,22 +2,32 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  CalendarClock,
   Check,
   CheckCircle2,
   Download,
   Eye,
   EyeOff,
   FileText,
+  Layers,
   RefreshCw,
   RotateCcw,
   XCircle,
 } from 'lucide-react';
-import { StreamId } from '../../data/multiStreamData';
+import { StreamDefinition } from '../../data/multiStreamData';
 import {
   BOARD_PYQ_PAPERS_BY_STREAM,
   BoardPyqPaper,
 } from '../../data/commerceSciencePapers';
+import { buildDailyPyqQueue } from '../../data/pyqSolverQueueData';
 import { exportBoardPyqPaperToPdf } from '../../utils/boardPyqPdfExporter';
+import { PyqScoreLogEntry } from '../../utils/multiStreamStorage';
+import { DailyPyqSolverWorkspace } from './DailyPyqSolverWorkspace';
+import {
+  InteractivePyqDiagnosticSummary,
+  PyqScoreTrackerPanel,
+} from './PyqScoreTrackerPanel';
+import { QuickScoreLogModal } from './QuickScoreLogModal';
 
 const PYQ_STORAGE_KEY = 'vvv_ms_v1_board_pyq_progress';
 
@@ -56,17 +66,37 @@ function savePyqProgress(store: BoardPyqProgressStore): void {
 }
 
 interface StreamPyqPapersWorkspaceProps {
-  streamId: StreamId;
-  streamShortName: string;
+  stream: StreamDefinition;
+  scores: PyqScoreLogEntry[];
+  targetPercent: number;
+  streakDays: number;
+  onUpdateTargetPercent: (nextTarget: number) => void;
+  onAddScore: (entry: PyqScoreLogEntry) => void;
+  onDeleteScore: (scoreId: string) => void;
   onActivity: () => void;
 }
 
+type PyqSectionMode = 'routine' | 'bank';
+
 export function StreamPyqPapersWorkspace({
-  streamId,
-  streamShortName,
+  stream,
+  scores,
+  targetPercent,
+  streakDays,
+  onUpdateTargetPercent,
+  onAddScore,
+  onDeleteScore,
   onActivity,
 }: StreamPyqPapersWorkspaceProps) {
+  const streamId = stream.id;
+  const streamShortName = stream.shortName;
   const papers = BOARD_PYQ_PAPERS_BY_STREAM[streamId];
+  const queue = useMemo(() => buildDailyPyqQueue(streamId), [streamId]);
+
+  const [pyqMode, setPyqMode] = useState<PyqSectionMode>('routine');
+  const [trackerSubjectId, setTrackerSubjectId] = useState<string>('all');
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
+
   const [selectedPaperId, setSelectedPaperId] = useState<string>(papers[0].id);
   const [typeFilter, setTypeFilter] = useState<'all' | 'mcq' | 'subjective'>('all');
   const [yearFilter, setYearFilter] = useState<string>('all');
@@ -83,6 +113,7 @@ export function StreamPyqPapersWorkspace({
 
   // Reset selected paper cleanly when switching streams
   useEffect(() => {
+    setTrackerSubjectId('all');
     setSelectedPaperId(papers[0].id);
     setTypeFilter('all');
     setYearFilter('all');
@@ -91,6 +122,56 @@ export function StreamPyqPapersWorkspace({
     setConfirmReset(false);
     setRevealedIds([]);
   }, [streamId, papers]);
+
+  // Keep Question Bank paper synced if the user picks a subject in the top strip
+  const handleSelectTrackerSubject = (subjectId: string) => {
+    setTrackerSubjectId(subjectId);
+    if (subjectId !== 'all') {
+      const matchingPaper = papers.find((p) => p.subjectKey === subjectId);
+      if (matchingPaper) {
+        setSelectedPaperId(matchingPaper.id);
+      }
+    }
+  };
+
+  // Interactive Question Bank summary feeding Achievements + Where to Improve
+  const interactiveSummary = useMemo<InteractivePyqDiagnosticSummary>(() => {
+    let mcqAttempted = 0;
+    let mcqCorrect = 0;
+    let subjPracticed = 0;
+    const missMap = new Map<string, { chapter: string; subjectName: string; missCount: number }>();
+
+    for (const p of papers) {
+      for (const q of p.questions) {
+        if (q.type === 'mcq') {
+          const ans = store.mcqAnswers[q.id];
+          if (ans) {
+            mcqAttempted += 1;
+            if (ans.isCorrect) {
+              mcqCorrect += 1;
+            } else {
+              const key = `${p.name}::${q.chapter}`;
+              const prev = missMap.get(key);
+              missMap.set(key, {
+                chapter: q.chapter,
+                subjectName: p.name,
+                missCount: (prev?.missCount ?? 0) + 1,
+              });
+            }
+          }
+        } else if (store.practicedSubjectiveIds.includes(q.id)) {
+          subjPracticed += 1;
+        }
+      }
+    }
+
+    return {
+      totalPracticed: mcqAttempted + subjPracticed,
+      mcqAttempted,
+      mcqCorrect,
+      weakChapters: Array.from(missMap.values()),
+    };
+  }, [papers, store]);
 
   const activePaper: BoardPyqPaper =
     papers.find((p) => p.id === selectedPaperId) ?? papers[0];
@@ -237,7 +318,65 @@ export function StreamPyqPapersWorkspace({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      {/* Pinned Top Panel: Score, Achievements, Where to Improve & Score Trend */}
+      <PyqScoreTrackerPanel
+        stream={stream}
+        scores={scores}
+        totalQueueCount={queue.length}
+        attachedPdfCount={queue.length}
+        selectedSubjectId={trackerSubjectId}
+        targetPercent={targetPercent}
+        streakDays={streakDays}
+        interactiveSummary={interactiveSummary}
+        onSelectSubject={handleSelectTrackerSubject}
+        onUpdateTargetPercent={onUpdateTargetPercent}
+        onOpenQuickLog={() => setQuickLogOpen(true)}
+      />
+
+      {/* Mode Switcher: Daily PYQ Routine (Starts Dec 18) vs Subject Question Bank */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
+        <button
+          type="button"
+          onClick={() => setPyqMode('routine')}
+          className={`min-h-[46px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            pyqMode === 'routine'
+              ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+              : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
+          }`}
+        >
+          <CalendarClock className="w-4 h-4 shrink-0" />
+          <span>1. Daily PYQ Routine (Starts Dec 18 · {queue.length} Papers)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPyqMode('bank')}
+          className={`min-h-[46px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            pyqMode === 'bank'
+              ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+              : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
+          }`}
+        >
+          <Layers className="w-4 h-4 shrink-0" />
+          <span>2. Subject Question Bank &amp; Marking Schemes</span>
+        </button>
+      </div>
+
+      {pyqMode === 'routine' ? (
+        <DailyPyqSolverWorkspace
+          stream={stream}
+          scores={scores}
+          targetPercent={targetPercent}
+          hideTopTracker
+          controlledSubjectId={trackerSubjectId}
+          onControlledSelectSubject={handleSelectTrackerSubject}
+          onUpdateTargetPercent={onUpdateTargetPercent}
+          onAddScore={onAddScore}
+          onDeleteScore={onDeleteScore}
+          onActivity={onActivity}
+        />
+      ) : (
+        <div className="space-y-5">
       {/* 1. 5-Subject Selector Grid for Active Stream */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -687,6 +826,22 @@ export function StreamPyqPapersWorkspace({
           );
         })}
       </div>
+        </div>
+      )}
+
+      {/* Quick Score Log Modal accessible from top tracker */}
+      <QuickScoreLogModal
+        isOpen={quickLogOpen}
+        stream={stream}
+        initialContext={
+          trackerSubjectId !== 'all' ? { subjectId: trackerSubjectId } : undefined
+        }
+        onClose={() => setQuickLogOpen(false)}
+        onSaveScore={(entry) => {
+          onAddScore(entry);
+          onActivity();
+        }}
+      />
     </div>
   );
 }

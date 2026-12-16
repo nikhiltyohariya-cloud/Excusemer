@@ -34,6 +34,9 @@ interface DailyPyqSolverWorkspaceProps {
   stream: StreamDefinition;
   scores: PyqScoreLogEntry[];
   targetPercent: number;
+  hideTopTracker?: boolean;
+  controlledSubjectId?: string;
+  onControlledSelectSubject?: (subjectId: string) => void;
   onUpdateTargetPercent: (nextTarget: number) => void;
   onAddScore: (entry: PyqScoreLogEntry) => void;
   onDeleteScore: (scoreId: string) => void;
@@ -46,6 +49,9 @@ export function DailyPyqSolverWorkspace({
   stream,
   scores,
   targetPercent,
+  hideTopTracker = false,
+  controlledSubjectId,
+  onControlledSelectSubject,
   onUpdateTargetPercent,
   onAddScore,
   onDeleteScore,
@@ -53,7 +59,12 @@ export function DailyPyqSolverWorkspace({
 }: DailyPyqSolverWorkspaceProps) {
   const queue = useMemo(() => buildDailyPyqQueue(stream.id), [stream.id]);
 
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
+  const [internalSubjectId, setInternalSubjectId] = useState<string>('all');
+  const selectedSubjectId = controlledSubjectId ?? internalSubjectId;
+  const setSelectedSubjectId = (nextId: string) => {
+    setInternalSubjectId(nextId);
+    onControlledSelectSubject?.(nextId);
+  };
   const [phaseFilter, setPhaseFilter] = useState<'all' | PreBoardPhase>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -242,33 +253,35 @@ export function DailyPyqSolverWorkspace({
         }}
       />
 
-      {/* 1. Pinned Top Score Tracker Dashboard (KPI Cards, Subject Strip Filter, Analytics Strip & Chart) */}
-      <PyqScoreTrackerPanel
-        stream={stream}
-        scores={scores}
-        totalQueueCount={queue.length}
-        attachedPdfCount={attachedCount}
-        selectedSubjectId={selectedSubjectId}
-        targetPercent={targetPercent}
-        onSelectSubject={setSelectedSubjectId}
-        onUpdateTargetPercent={onUpdateTargetPercent}
-        onOpenQuickLog={() => {
-          setQuickLogContext(
-            selectedSubjectId !== 'all' ? { subjectId: selectedSubjectId } : undefined
-          );
-          setQuickLogOpen(true);
-        }}
-      />
+      {/* 1. Pinned Top Score Tracker Dashboard (hidden when hosted by StreamPyqPapersWorkspace) */}
+      {!hideTopTracker && (
+        <PyqScoreTrackerPanel
+          stream={stream}
+          scores={scores}
+          totalQueueCount={queue.length}
+          attachedPdfCount={attachedCount}
+          selectedSubjectId={selectedSubjectId}
+          targetPercent={targetPercent}
+          onSelectSubject={setSelectedSubjectId}
+          onUpdateTargetPercent={onUpdateTargetPercent}
+          onOpenQuickLog={() => {
+            setQuickLogContext(
+              selectedSubjectId !== 'all' ? { subjectId: selectedSubjectId } : undefined
+            );
+            setQuickLogOpen(true);
+          }}
+        />
+      )}
 
-      {/* 2. Auto-Attached Archive Status + Custom Bulk Upload + Filters */}
+      {/* 2. Dec 18 Daily PYQ Routine Controls + Custom Bulk Upload + Filters */}
       <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              All {queue.length} PYQ Papers Auto-Attached Offline
+              Daily PYQ Routine Starting Dec 18, 2026 ({queue.length} Auto-Attached Papers)
             </h2>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              Official CBSE PDFs from your archive + built-in CBSE Board Bank PDFs are pre-linked to every day. You can also upload a folder to override any slot in IndexedDB.
+              Follow the daily Dec 18 – Mar 27 sequence below. Every card opens immediately in Split-Screen PDF + Timer mode, and you can also upload custom PDFs to replace any slot.
             </p>
           </div>
 

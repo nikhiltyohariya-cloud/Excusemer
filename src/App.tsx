@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   BookOpenCheck,
   CalendarDays,
-  FileCheck2,
   FileText,
   LayoutDashboard,
   Moon,
@@ -14,6 +13,7 @@ import { loadTheme, saveTheme } from './utils/storage';
 import {
   AllStreamsProgress,
   clearLockedStream,
+  computeCurrentStreak,
   createEmptyStreamProgress,
   CustomSlotSubjectsMap,
   getSlotChecks,
@@ -49,7 +49,6 @@ import {
 } from './components/multistream/MultiStreamDashboardOverview';
 import { StreamPlannerWorkspace } from './components/multistream/StreamPlannerWorkspace';
 import { StreamPyqPapersWorkspace } from './components/multistream/StreamPyqPapersWorkspace';
-import { DailyPyqSolverWorkspace } from './components/multistream/DailyPyqSolverWorkspace';
 import { StreamFocusTimerWorkspace } from './components/multistream/StreamFocusTimerWorkspace';
 import { EnglishGrammarLabWorkspace } from './components/multistream/EnglishGrammarLabWorkspace';
 
@@ -66,14 +65,8 @@ const NAV_SECTIONS: {
     icon: LayoutDashboard,
   },
   {
-    id: 'solver',
-    desktopLabel: 'Daily PYQ Solver',
-    mobileLabel: 'Solver',
-    icon: FileCheck2,
-  },
-  {
     id: 'papers',
-    desktopLabel: 'Board PYQ Papers',
+    desktopLabel: 'Board PYQs',
     mobileLabel: 'PYQs',
     icon: FileText,
   },
@@ -213,6 +206,7 @@ export default function App() {
 
   const activeStream = STREAMS[lockedStreamId];
   const activeProgress = allProgress[lockedStreamId];
+  const currentStreakDays = computeCurrentStreak(streakState.activeDates);
 
   const handleToggleSlotCheck = (
     dayNumber: number,
@@ -466,22 +460,15 @@ export default function App() {
             />
           )}
 
-          {section === 'solver' && (
-            <DailyPyqSolverWorkspace
+          {section === 'papers' && (
+            <StreamPyqPapersWorkspace
               stream={activeStream}
               scores={pyqSolverScores}
               targetPercent={boardTargetPercent}
+              streakDays={currentStreakDays}
               onUpdateTargetPercent={setBoardTargetPercent}
               onAddScore={handleAddSolverScore}
               onDeleteScore={handleDeleteSolverScore}
-              onActivity={touchStreak}
-            />
-          )}
-
-          {section === 'papers' && (
-            <StreamPyqPapersWorkspace
-              streamId={activeStream.id}
-              streamShortName={activeStream.shortName}
               onActivity={touchStreak}
             />
           )}
@@ -526,17 +513,17 @@ export default function App() {
               VENI•VIDI•VICI
             </span>
             <span>
-              CBSE Class 12 {activeStream.shortName} · Daily PYQ Solver, Score Tracker, Planner, Focus Shield &amp; Grammar Lab
+              CBSE Class 12 {activeStream.shortName} · Board PYQs, Score &amp; Achievements, Planner, Focus Shield &amp; Grammar Lab
             </span>
           </div>
         </footer>
 
-        {/* Fixed Bottom Mobile Navigation Bar (6 Thumb Targets) */}
+        {/* Fixed Bottom Mobile Navigation Bar (5 Thumb Targets) */}
         <nav
           aria-label="Mobile navigation"
           className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white/95 dark:bg-[#2B060B]/95 backdrop-blur-md pb-safe"
         >
-          <div className="grid grid-cols-6 h-[60px]">
+          <div className="grid grid-cols-5 h-[60px]">
             {NAV_SECTIONS.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.id;

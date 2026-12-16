@@ -35,7 +35,7 @@ import {
   StreamProgressData,
 } from '../../utils/multiStreamStorage';
 
-export type AppSection = 'dashboard' | 'papers' | 'solver' | 'planner' | 'timer' | 'grammar';
+export type AppSection = 'dashboard' | 'papers' | 'planner' | 'timer' | 'grammar';
 
 interface MultiStreamDashboardOverviewProps {
   stream: StreamDefinition;
@@ -217,19 +217,11 @@ export function MultiStreamDashboardOverview({
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
             type="button"
-            onClick={() => onNavigateSection('solver')}
+            onClick={() => onNavigateSection('papers')}
             className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <FileText className="w-4 h-4" />
-            <span>Open Daily PYQ Paper Solver</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateSection('papers')}
-            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <FileText className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
-            <span>Interactive {stream.shortName} PYQs</span>
+            <span>Open {stream.shortName} PYQs &amp; Dec 18 Routine</span>
           </button>
           <button
             type="button"
@@ -490,26 +482,7 @@ export function MultiStreamDashboardOverview({
       </section>
 
       {/* 4. Complete Dedicated Stream Toolkit */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigateSection('solver')}
-          className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 hover:border-[#7A1222] dark:hover:border-[#E5C158] bg-white dark:bg-[#24060B] p-4 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer"
-        >
-          <div className="space-y-1.5">
-            <FileText className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
-            <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              Daily PYQ Paper Solver
-            </h3>
-            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              {solvedPapersCount} logged · Split-screen PDF viewer, 3-Hr timer, Score Tracker &amp; Trend Chart.
-            </p>
-          </div>
-          <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
-            Open Solver <ArrowRight className="w-3.5 h-3.5" />
-          </span>
-        </button>
-
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
           onClick={() => onNavigateSection('papers')}
@@ -518,14 +491,14 @@ export function MultiStreamDashboardOverview({
           <div className="space-y-1.5">
             <FileText className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
             <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              {stream.shortName} Board PYQ Papers
+              {stream.shortName} Board PYQs
             </h3>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              2022–2026 &amp; SQP Board papers for all 5 {stream.shortName} subjects with CBSE marking schemes &amp; PDF export.
+              {solvedPapersCount} logged · Top Score, Achievements, Weak-Spot Audit, Dec 18 Daily Routine &amp; Question Bank.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
-            Open Papers <ArrowRight className="w-3.5 h-3.5" />
+            Open PYQs <ArrowRight className="w-3.5 h-3.5" />
           </span>
         </button>
 

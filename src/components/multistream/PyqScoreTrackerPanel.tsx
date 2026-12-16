@@ -1,18 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Chart from 'chart.js/auto';
 import {
+  AlertCircle,
+  Award,
   BarChart3,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Edit3,
   FileCheck2,
   LineChart,
+  Lock,
   Plus,
   Target,
   TrendingUp,
 } from 'lucide-react';
 import { StreamDefinition } from '../../data/multiStreamData';
 import { PyqScoreLogEntry } from '../../utils/multiStreamStorage';
+
+export interface InteractivePyqDiagnosticSummary {
+  totalPracticed: number;
+  mcqAttempted: number;
+  mcqCorrect: number;
+  weakChapters: { chapter: string; subjectName: string; missCount: number }[];
+}
 
 interface PyqScoreTrackerPanelProps {
   stream: StreamDefinition;
@@ -21,6 +32,8 @@ interface PyqScoreTrackerPanelProps {
   attachedPdfCount: number;
   selectedSubjectId: string; // 'all' | subject.id
   targetPercent: number;
+  streakDays?: number;
+  interactiveSummary?: InteractivePyqDiagnosticSummary;
   onSelectSubject: (subjectId: string) => void;
   onUpdateTargetPercent: (nextTarget: number) => void;
   onOpenQuickLog: () => void;
@@ -33,6 +46,8 @@ export function PyqScoreTrackerPanel({
   attachedPdfCount,
   selectedSubjectId,
   targetPercent,
+  streakDays = 0,
+  interactiveSummary,
   onSelectSubject,
   onUpdateTargetPercent,
   onOpenQuickLog,
@@ -76,6 +91,115 @@ export function PyqScoreTrackerPanel({
       };
     });
   }, [stream.subjects, scores]);
+
+  // Achievements computed live from PYQ logs, interactive bank & streak
+  const achievements = useMemo(() => {
+    const distinctSubjects = new Set(scores.map((s) => s.subjectId)).size;
+    const hasDistinction = scores.some((s) => s.percent >= 85);
+    const hasTargetAvg = overallAvg !== null && overallAvg >= targetPercent;
+    const interactivePracticed = interactiveSummary?.totalPracticed ?? 0;
+
+    return [
+      {
+        id: 'first-paper',
+        title: 'Dec 18 Igniter',
+        desc: 'Solve & log 1st PYQ paper',
+        unlocked: scores.length >= 1,
+        progress: `${Math.min(1, scores.length)}/1 paper`,
+      },
+      {
+        id: 'paper-trio',
+        title: 'Consistent Solver',
+        desc: 'Log 5+ full or sprint PYQs',
+        unlocked: scores.length >= 5,
+        progress: `${Math.min(5, scores.length)}/5 papers`,
+      },
+      {
+        id: 'distinction',
+        title: 'Distinction (85%+)',
+        desc: 'Score 85%+ in any PYQ',
+        unlocked: hasDistinction,
+        progress: highestEntry ? `Best ${highestEntry.percent}%` : 'Log a paper',
+      },
+      {
+        id: 'all-rounder',
+        title: '5-Subject Balance',
+        desc: 'Log PYQs across 3+ subjects',
+        unlocked: distinctSubjects >= 3,
+        progress: `${distinctSubjects}/3 subjects`,
+      },
+      {
+        id: 'bank-grinder',
+        title: 'Bank Grinder',
+        desc: 'Practice 20+ Bank PYQs',
+        unlocked: interactivePracticed >= 20,
+        progress: `${Math.min(20, interactivePracticed)}/20 Qs`,
+      },
+      {
+        id: 'board-pace',
+        title: `${targetPercent}% Board Pace`,
+        desc: streakDays >= 3 ? `${streakDays}d streak · Target avg` : `Average ≥ ${targetPercent}%`,
+        unlocked: hasTargetAvg,
+        progress: overallAvg !== null ? `${overallAvg}% avg` : 'Not logged',
+      },
+    ];
+  }, [scores, overallAvg, targetPercent, highestEntry, interactiveSummary, streakDays]);
+
+  const unlockedCount = achievements.filter((a) => a.unlocked).length;
+
+  // Where to Improve diagnostics computed live
+  const improvementInsights = useMemo(() => {
+    // 1. Weak chapters aggregated from logged PYQ self-evaluations + missed interactive MCQs
+    const weakChapterMap = new Map<string, { label: string; hits: number; subjectId?: string }>();
+    for (const entry of scores) {
+      for (const ch of entry.weakChapters) {
+        const key = `${entry.subjectName}: ${ch}`;
+        const prev = weakChapterMap.get(key);
+        weakChapterMap.set(key, {
+          label: key,
+          hits: (prev?.hits ?? 0) + 1,
+          subjectId: entry.subjectId,
+        });
+      }
+    }
+    for (const mc of interactiveSummary?.weakChapters ?? []) {
+      const key = `${mc.subjectName}: ${mc.chapter}`;
+      const prev = weakChapterMap.get(key);
+      const subj = stream.subjects.find(
+        (s) => s.name.toLowerCase() === mc.subjectName.toLowerCase()
+      );
+      weakChapterMap.set(key, {
+        label: key,
+        hits: (prev?.hits ?? 0) + mc.missCount,
+        subjectId: prev?.subjectId ?? subj?.id,
+      });
+    }
+
+    const topWeakChapters = Array.from(weakChapterMap.values())
+      .sort((a, b) => b.hits - a.hits)
+      .slice(0, 4);
+
+    // 2. Lowest-scoring / lagging subjects below target
+    const weakSubjects = subjectStats
+      .filter((st) => st.avg !== null && st.avg < targetPercent)
+      .sort((a, b) => (a.avg ?? 0) - (b.avg ?? 0))
+      .slice(0, 3);
+
+    // 3. Unattempted subjects in logged PYQs
+    const unattemptedSubjects = subjectStats.filter((st) => st.solved === 0);
+
+    // 4. Latest mistake notes
+    const recentNotes = scores
+      .filter((s) => s.mistakesNote.trim().length > 0)
+      .slice(0, 2);
+
+    return {
+      topWeakChapters,
+      weakSubjects,
+      unattemptedSubjects,
+      recentNotes,
+    };
+  }, [scores, interactiveSummary, subjectStats, targetPercent, stream.subjects]);
 
   const chartScores = useMemo(() => {
     const base =
@@ -230,20 +354,31 @@ export function PyqScoreTrackerPanel({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
-            Daily PYQ Analytics &amp; Score Tracker
+            Score, Achievements &amp; Improvement Diagnostics
           </p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-            Daily PYQ Paper Solver ({stream.shortName})
+            {stream.shortName} Board PYQs &amp; Dec 18 Routine
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
             <span className="font-mono tabular-nums">
-              Papers Solved: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{scores.length} / {totalQueueCount}</strong>
+              Papers Logged: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{scores.length} / {totalQueueCount}</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums inline-flex items-center gap-1">
               <FileCheck2 className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
-              PDFs Attached: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{attachedPdfCount}</strong>
+              PDFs Auto-Attached: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{attachedPdfCount}</strong>
             </span>
+            {interactiveSummary && interactiveSummary.mcqAttempted > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  Bank MCQs:{' '}
+                  <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
+                    {interactiveSummary.mcqCorrect}/{interactiveSummary.mcqAttempted}
+                  </strong>
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -257,12 +392,12 @@ export function PyqScoreTrackerPanel({
         </button>
       </div>
 
-      {/* 4 KPI Summary Cards */}
+      {/* 4 KPI Summary Cards (Score) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* KPI 1: Overall Average % */}
         <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-1">
           <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5C3B40] dark:text-[#D5BFA8]">
-            Overall Average %
+            Overall Score %
           </div>
           <div className={`font-mono tabular-nums text-2xl sm:text-3xl font-bold leading-none ${avgTone.color}`}>
             {overallAvg !== null ? `${overallAvg}%` : '—'}
@@ -374,6 +509,166 @@ export function PyqScoreTrackerPanel({
               ? `Above ${targetPercent}% board target`
               : `${targetGap}% to ${targetPercent}% target`}
           </div>
+        </div>
+      </div>
+
+      {/* Achievements & Where to Improve Two-Column Panel */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Left: Achievements */}
+        <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Award className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
+              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-[0.08em] text-[#1F080C] dark:text-[#FBF5E9]">
+                Achievements
+              </h2>
+            </div>
+            <span className="font-mono tabular-nums text-xs font-bold text-[#7A1222] dark:text-[#E5C158]">
+              {unlockedCount} / {achievements.length} Unlocked
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {achievements.map((ach) => (
+              <div
+                key={ach.id}
+                className={`rounded-lg border px-3 py-2 flex items-start gap-2.5 transition-colors ${
+                  ach.unlocked
+                    ? 'border-emerald-500/45 bg-emerald-500/10'
+                    : 'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 opacity-80'
+                }`}
+              >
+                {ach.unlocked ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5 text-[#5C3B40] dark:text-[#C5AE98] shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-[#1F080C] dark:text-[#FBF5E9] truncate">
+                      {ach.title}
+                    </span>
+                    <span className="text-[10px] font-mono tabular-nums text-[#5C3B40] dark:text-[#D5BFA8] shrink-0">
+                      {ach.progress}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#5C3B40] dark:text-[#D5BFA8] leading-snug">
+                    {ach.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right: Where to Improve */}
+        <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-3 flex flex-col justify-between">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
+                <h2 className="text-xs sm:text-sm font-bold uppercase tracking-[0.08em] text-[#1F080C] dark:text-[#FBF5E9]">
+                  Where to Improve
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono text-[#5C3B40] dark:text-[#D5BFA8]">
+                Live Weak-Spot Audit
+              </span>
+            </div>
+
+            {improvementInsights.topWeakChapters.length === 0 &&
+            improvementInsights.weakSubjects.length === 0 &&
+            improvementInsights.recentNotes.length === 0 ? (
+              <div className="rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 p-3.5 text-xs text-[#5C3B40] dark:text-[#D5BFA8] space-y-1.5">
+                <p className="font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
+                  No weak spots flagged yet
+                </p>
+                <p>
+                  Start solving from the <strong className="text-[#7A1222] dark:text-[#E5C158]">Dec 18 Daily PYQ Routine</strong> below or test yourself in the Question Bank — weak chapters, score gaps below {targetPercent}%, and mistake notes will automatically surface here.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5 text-xs">
+                {improvementInsights.topWeakChapters.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7A1222] dark:text-[#E5C158]">
+                      Priority Weak Chapters
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {improvementInsights.topWeakChapters.map((wc) => (
+                        <button
+                          key={wc.label}
+                          type="button"
+                          onClick={() => wc.subjectId && onSelectSubject(wc.subjectId)}
+                          className="text-left rounded-lg border border-rose-500/35 bg-rose-500/8 hover:bg-rose-500/15 px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                        >
+                          <span className="truncate font-medium text-[#1F080C] dark:text-[#FBF5E9]">
+                            {wc.label}
+                          </span>
+                          <span className="font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300 shrink-0">
+                            {wc.hits}x
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {improvementInsights.weakSubjects.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7A1222] dark:text-[#E5C158]">
+                      Subjects Below {targetPercent}% Target
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {improvementInsights.weakSubjects.map((ws) => (
+                        <button
+                          key={ws.subject.id}
+                          type="button"
+                          onClick={() => onSelectSubject(ws.subject.id)}
+                          className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 text-[11px] font-semibold text-amber-900 dark:text-amber-200 cursor-pointer"
+                        >
+                          {ws.subject.shortName}: {ws.avg}% (
+                          {Math.round(((ws.avg ?? 0) - targetPercent) * 10) / 10}%)
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {improvementInsights.recentNotes.length > 0 && (
+                  <div className="rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 px-3 py-2 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#5C3B40] dark:text-[#D5BFA8]">
+                      Recent Mistake Notes
+                    </div>
+                    {improvementInsights.recentNotes.map((rn) => (
+                      <p
+                        key={rn.id}
+                        className="text-[11px] text-[#1F080C] dark:text-[#FBF5E9] truncate"
+                      >
+                        <strong>{rn.subjectName}:</strong> {rn.mistakesNote}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {improvementInsights.unattemptedSubjects.length > 0 && (
+            <div className="pt-2 border-t border-[#E5D8C5] dark:border-[#D4AF37]/15 text-[11px] text-[#5C3B40] dark:text-[#D5BFA8] flex flex-wrap items-center gap-1.5">
+              <span>Not logged yet:</span>
+              {improvementInsights.unattemptedSubjects.map((u) => (
+                <button
+                  key={u.subject.id}
+                  type="button"
+                  onClick={() => onSelectSubject(u.subject.id)}
+                  className="font-semibold text-[#7A1222] dark:text-[#E5C158] hover:underline cursor-pointer"
+                >
+                  {u.subject.shortName}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
