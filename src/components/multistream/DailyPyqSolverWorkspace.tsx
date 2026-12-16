@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { PHASE_META, PreBoardPhase, StreamDefinition } from '../../data/multiStreamData';
+import { BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY } from '../../data/bundledPyqPdfs';
 import { buildDailyPyqQueue, DailyPyqQueueItem } from '../../data/pyqSolverQueueData';
 import { PyqScoreLogEntry } from '../../utils/multiStreamStorage';
 import {
@@ -39,7 +40,7 @@ interface DailyPyqSolverWorkspaceProps {
   onActivity: () => void;
 }
 
-type StatusFilter = 'all' | 'attached' | 'solved' | 'pending';
+type StatusFilter = 'all' | 'attached' | 'official' | 'solved' | 'pending';
 
 export function DailyPyqSolverWorkspace({
   stream,
@@ -109,13 +110,19 @@ export function DailyPyqSolverWorkspace({
     return map;
   }, [scores]);
 
-  const attachedCount = useMemo(() => {
+  // Every card has either a User IndexedDB PDF, a Restored Official CBSE Archive PDF,
+  // or a Built-in CBSE Question Bank PDF auto-ready offline.
+  const officialOrCustomCount = useMemo(() => {
     let count = 0;
     for (const item of queue) {
-      if (attachedMeta[item.id]) count += 1;
+      if (attachedMeta[item.id] || BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY[item.id]) {
+        count += 1;
+      }
     }
     return count;
   }, [queue, attachedMeta]);
+
+  const attachedCount = queue.length;
 
   const filteredQueue = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -123,9 +130,12 @@ export function DailyPyqSolverWorkspace({
       if (selectedSubjectId !== 'all' && item.subjectId !== selectedSubjectId) return false;
       if (phaseFilter !== 'all' && item.phase !== phaseFilter) return false;
 
-      const isAttached = Boolean(attachedMeta[item.id]);
+      const isOfficialOrCustom = Boolean(
+        attachedMeta[item.id] || BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY[item.id]
+      );
       const isSolved = scoreByQueueId.has(item.id);
-      if (statusFilter === 'attached' && !isAttached) return false;
+      if (statusFilter === 'attached' && !attachedCount) return false;
+      if (statusFilter === 'official' && !isOfficialOrCustom) return false;
       if (statusFilter === 'solved' && !isSolved) return false;
       if (statusFilter === 'pending' && isSolved) return false;
 
@@ -135,7 +145,7 @@ export function DailyPyqSolverWorkspace({
       }
       return true;
     });
-  }, [queue, selectedSubjectId, phaseFilter, statusFilter, searchQuery, attachedMeta, scoreByQueueId]);
+  }, [queue, selectedSubjectId, phaseFilter, statusFilter, searchQuery, attachedMeta, attachedCount, scoreByQueueId]);
 
   const triggerAttachForSlot = (slotKey: string, expectedName: string) => {
     pendingAttachTargetRef.current = { slotKey, expectedName };
@@ -250,16 +260,15 @@ export function DailyPyqSolverWorkspace({
         }}
       />
 
-      {/* 2. Bulk Folder PDF Auto-Matcher + Phase/Status/Search Filters */}
+      {/* 2. Auto-Attached Archive Status + Custom Bulk Upload + Filters */}
       <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              Bulk Attach PYQ PDFs (Offline IndexedDB)
+              All {queue.length} PYQ Papers Auto-Attached Offline
             </h2>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              Upload a folder or multiple <code className="font-mono">.pdf</code> papers — filenames like{' '}
-              <code className="font-mono">2385-1_61-1-1_History.pdf</code> auto-link to their exact date cards.
+              Official CBSE PDFs from your archive + built-in CBSE Board Bank PDFs are pre-linked to every day. You can also upload a folder to override any slot in IndexedDB.
             </p>
           </div>
 
@@ -327,7 +336,12 @@ export function DailyPyqSolverWorkspace({
               className="min-h-[38px] px-3 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold"
             >
               <option value="all">All Papers ({queue.length})</option>
-              <option value="attached">PDF Attached ({attachedCount})</option>
+              <option value="attached">Auto-Attached Ready ({attachedCount})</option>
+              {officialOrCustomCount > 0 && (
+                <option value="official">
+                  Official Scans / Custom ({officialOrCustomCount})
+                </option>
+              )}
               <option value="solved">Solved &amp; Logged</option>
               <option value="pending">Pending Only</option>
             </select>
@@ -376,7 +390,12 @@ export function DailyPyqSolverWorkspace({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredQueue.map((item) => {
-              const attached = attachedMeta[item.id];
+              const userAttached = attachedMeta[item.id];
+              const bundledOfficial = BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY[item.id];
+              const resolvedFileName =
+                userAttached?.fileName ??
+                bundledOfficial?.fileName ??
+                item.paperCodeOrFilename;
               const logged = scoreByQueueId.get(item.id);
               const extraDrawerOpen = Boolean(expandedExtraDrawers[item.id]);
 
@@ -386,7 +405,7 @@ export function DailyPyqSolverWorkspace({
                   className={`rounded-2xl border bg-white dark:bg-[#24060B] p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors ${
                     logged
                       ? 'border-emerald-500/45'
-                      : attached
+                      : userAttached || bundledOfficial
                       ? 'border-[#7A1222]/60 dark:border-[#E5C158]/60'
                       : 'border-[#E5D8C5] dark:border-[#D4AF37]/25'
                   }`}
@@ -418,34 +437,52 @@ export function DailyPyqSolverWorkspace({
                         {item.subjectName} ({item.subjectCode}) · Max /{item.defaultMaxMarks}
                       </div>
                       <h3 className="mt-0.5 font-mono text-sm sm:text-base font-bold text-[#1F080C] dark:text-[#FBF5E9] break-all">
-                        {item.paperCodeOrFilename}
+                        {resolvedFileName}
                       </h3>
                     </div>
 
-                    {/* Attached File Status */}
-                    {attached ? (
+                    {/* Auto-Attached / Custom Attached PDF Status */}
+                    {userAttached ? (
                       <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 flex items-center justify-between gap-2 text-xs">
                         <div className="min-w-0 flex items-center gap-2 text-emerald-900 dark:text-emerald-200">
                           <FileCheck2 className="w-4 h-4 shrink-0" />
-                          <span className="truncate font-mono">{attached.fileName}</span>
+                          <span className="truncate font-mono">{userAttached.fileName}</span>
                           <span className="shrink-0 opacity-80">
-                            ({formatFileSizeKb(attached.sizeBytes)})
+                            · Custom ({formatFileSizeKb(userAttached.sizeBytes)})
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => void handleRemovePdf(item.id)}
-                          aria-label={`Remove attached PDF for ${item.paperCodeOrFilename}`}
+                          aria-label={`Remove custom PDF for ${resolvedFileName}`}
                           className="p-1 text-rose-700 dark:text-rose-300 hover:opacity-80 cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                    ) : bundledOfficial ? (
+                      <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-900 dark:text-emerald-200">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <FileCheck2 className="w-4 h-4 shrink-0" />
+                          <span className="truncate font-semibold">
+                            Auto-Attached · Official {bundledOfficial.cbseYear} Scan
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-mono opacity-85">
+                          {formatFileSizeKb(bundledOfficial.sizeBytes)}
+                        </span>
+                      </div>
                     ) : (
-                      <div className="flex items-center gap-1.5 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {item.defaultDurationMinutes === 180 ? '3:00:00' : '1:30:00'} timer ready · Attach matching PDF for offline viewer
+                      <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] px-3 py-2 flex items-center justify-between gap-2 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <FileCheck2 className="w-4 h-4 shrink-0 text-[#7A1222] dark:text-[#E5C158]" />
+                          <span className="truncate font-medium">
+                            Auto-Attached · Built-in CBSE PYQ PDF
+                          </span>
+                        </div>
+                        <span className="shrink-0 inline-flex items-center gap-1 font-mono">
+                          <Clock className="w-3 h-3" />
+                          {item.defaultDurationMinutes === 180 ? '3:00' : '1:30'}
                         </span>
                       </div>
                     )}
@@ -474,7 +511,7 @@ export function DailyPyqSolverWorkspace({
                           setActiveSolver({
                             item,
                             slotKey: item.id,
-                            fileName: attached?.fileName ?? item.paperCodeOrFilename,
+                            fileName: resolvedFileName,
                           })
                         }
                         className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
@@ -485,19 +522,11 @@ export function DailyPyqSolverWorkspace({
 
                       <button
                         type="button"
-                        onClick={() =>
-                          attached
-                            ? setActiveSolver({
-                                item,
-                                slotKey: item.id,
-                                fileName: attached.fileName,
-                              })
-                            : triggerAttachForSlot(item.id, item.paperCodeOrFilename)
-                        }
+                        onClick={() => triggerAttachForSlot(item.id, resolvedFileName)}
                         className="min-h-[42px] px-3 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Upload className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
-                        <span>{attached ? 'Open PDF' : 'Attach PDF'}</span>
+                        <span>Replace PDF</span>
                       </button>
 
                       <button
@@ -506,7 +535,7 @@ export function DailyPyqSolverWorkspace({
                           setQuickLogContext({
                             queueItemId: item.id,
                             subjectId: item.subjectId,
-                            paperCode: attached?.fileName ?? item.paperCodeOrFilename,
+                            paperCode: resolvedFileName,
                             dateISO: item.dateISO,
                             timeTakenMins: item.defaultDurationMinutes,
                           });
@@ -545,7 +574,12 @@ export function DailyPyqSolverWorkspace({
                         {extraDrawerOpen && (
                           <div className="mt-2 space-y-2 pt-2 border-t border-dashed border-[#E5D8C5] dark:border-[#D4AF37]/25">
                             {item.extraSets.map((ex) => {
-                              const exAttached = attachedMeta[ex.slotKey];
+                              const exUserAttached = attachedMeta[ex.slotKey];
+                              const exBundled = BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY[ex.slotKey];
+                              const exFileName =
+                                exUserAttached?.fileName ??
+                                exBundled?.fileName ??
+                                ex.suggestedFileName;
                               return (
                                 <div
                                   key={ex.slotKey}
@@ -553,12 +587,14 @@ export function DailyPyqSolverWorkspace({
                                 >
                                   <div className="min-w-0">
                                     <div className="font-mono font-semibold text-[#1F080C] dark:text-[#FBF5E9] truncate">
-                                      {exAttached?.fileName ?? ex.suggestedFileName}
+                                      {exFileName}
                                     </div>
                                     <div className="text-[11px] text-[#5C3B40] dark:text-[#D5BFA8]">
-                                      {exAttached
-                                        ? `Attached (${formatFileSizeKb(exAttached.sizeBytes)})`
-                                        : `Extra Set ${ex.setNumber} · No duplicate in main queue`}
+                                      {exUserAttached
+                                        ? `Custom PDF (${formatFileSizeKb(exUserAttached.sizeBytes)})`
+                                        : exBundled
+                                        ? `Auto-Attached · ${exBundled.cbseYear} Official (${formatFileSizeKb(exBundled.sizeBytes)})`
+                                        : `Auto-Attached · Set ${ex.setNumber} Board Bank PDF`}
                                     </div>
                                   </div>
 
@@ -566,11 +602,11 @@ export function DailyPyqSolverWorkspace({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        triggerAttachForSlot(ex.slotKey, ex.suggestedFileName)
+                                        triggerAttachForSlot(ex.slotKey, exFileName)
                                       }
                                       className="px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] text-[11px] font-semibold cursor-pointer"
                                     >
-                                      {exAttached ? 'Replace' : 'Attach PDF'}
+                                      Replace
                                     </button>
                                     <button
                                       type="button"
@@ -578,7 +614,7 @@ export function DailyPyqSolverWorkspace({
                                         setActiveSolver({
                                           item,
                                           slotKey: ex.slotKey,
-                                          fileName: exAttached?.fileName ?? ex.suggestedFileName,
+                                          fileName: exFileName,
                                         })
                                       }
                                       className="px-2.5 py-1 rounded-lg bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306] text-[11px] font-bold cursor-pointer"

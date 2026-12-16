@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Check,
   CheckCircle2,
+  Download,
   ExternalLink,
   FileText,
   Maximize2,
@@ -16,9 +18,15 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY } from '../../data/bundledPyqPdfs';
+import { BOARD_PYQ_PAPERS_BY_STREAM } from '../../data/commerceSciencePapers';
 import { DailyPyqQueueItem, PyqTargetMode } from '../../data/pyqSolverQueueData';
 import { StreamDefinition } from '../../data/multiStreamData';
 import { useFocusShield } from '../../hooks/useFocusShield';
+import {
+  generateBoardPyqPdfBlob,
+  selectQuestionsForSet,
+} from '../../utils/boardPyqPdfExporter';
 import { PyqScoreLogEntry } from '../../utils/multiStreamStorage';
 import {
   formatFileSizeKb,
@@ -79,7 +87,11 @@ export function SplitScreenSolverModal({
   const [mobileTab, setMobileTab] = useState<MobileTab>('pdf');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfMeta, setPdfMeta] = useState<StoredPyqPdfMeta | null>(null);
+  const [pdfSourceKind, setPdfSourceKind] = useState<'custom' | 'official' | 'bank'>('bank');
+  const [pdfSourceLabel, setPdfSourceLabel] = useState<string>('');
   const [loadingPdf, setLoadingPdf] = useState(false);
+  const [includeBankSolutions, setIncludeBankSolutions] = useState(false);
+  const [viewerMode, setViewerMode] = useState<'pdf' | 'sheet'>('pdf');
 
   const [mode, setMode] = useState<PyqTargetMode>('Full 3-Hr Paper');
   const [secondsLeft, setSecondsLeft] = useState(180 * 60);
@@ -121,24 +133,52 @@ export function SplitScreenSolverModal({
     setCustomWeakTags('');
     setMistakesNote(existingScore?.mistakesNote ?? '');
     setMobileTab('pdf');
+    setIncludeBankSolutions(false);
+    setViewerMode('pdf');
     focusShield.resetDistractions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, activeSlotKey]);
 
-  // Load PDF blob from IndexedDB
+  const bankPaper = useMemo(() => {
+    if (!item) return null;
+    const list = BOARD_PYQ_PAPERS_BY_STREAM[stream.id] ?? [];
+    return list.find((p) => p.subjectKey === item.subjectId) ?? list[0] ?? null;
+  }, [stream.id, item]);
+
+  const bankSetSeed = useMemo(() => {
+    if (!item) return 1;
+    const extraOffset = activeSlotKey.endsWith('-set2')
+      ? 11
+      : activeSlotKey.endsWith('-set3')
+      ? 23
+      : 0;
+    return Math.max(1, item.dayNumber + extraOffset);
+  }, [item, activeSlotKey]);
+
+  const bankQuestions = useMemo(() => {
+    if (!bankPaper) return [];
+    return selectQuestionsForSet(bankPaper, bankSetSeed, 24);
+  }, [bankPaper, bankSetSeed]);
+
+  // 3-Tier Auto-Attachment Loader:
+  // 1) Custom PDF in IndexedDB -> 2) Restored Official CBSE Archive PDF -> 3) Built-in CBSE Bank PDF (jsPDF Blob)
   useEffect(() => {
     if (!item) return;
     let revokedUrl: string | null = null;
     let active = true;
     setLoadingPdf(true);
 
-    getPdfFromIndexedDb(activeSlotKey)
-      .then((rec) => {
+    (async () => {
+      try {
+        const rec = await getPdfFromIndexedDb(activeSlotKey);
         if (!active) return;
+
         if (rec) {
           const url = URL.createObjectURL(rec.blob);
           revokedUrl = url;
           setPdfUrl(url);
+          setPdfSourceKind('custom');
+          setPdfSourceLabel(`${formatFileSizeKb(rec.sizeBytes)} · Custom IndexedDB PDF`);
           setPdfMeta({
             slotKey: rec.slotKey,
             fileName: rec.fileName,
@@ -146,26 +186,76 @@ export function SplitScreenSolverModal({
             mimeType: rec.mimeType,
             updatedAtISO: rec.updatedAtISO,
           });
-        } else {
-          setPdfUrl(null);
-          setPdfMeta(null);
+          return;
         }
-      })
-      .catch(() => {
+
+        const bundledOfficial = BUNDLED_OFFICIAL_PDF_BY_SLOT_KEY[activeSlotKey];
+        if (bundledOfficial) {
+          const res = await fetch(bundledOfficial.publicPath);
+          if (res.ok) {
+            const blob = await res.blob();
+            if (!active) return;
+            const url = URL.createObjectURL(blob);
+            revokedUrl = url;
+            setPdfUrl(url);
+            setPdfSourceKind('official');
+            setPdfSourceLabel(
+              `${formatFileSizeKb(blob.size || bundledOfficial.sizeBytes)} · Official ${bundledOfficial.cbseYear} Auto-Attached`
+            );
+            setPdfMeta({
+              slotKey: activeSlotKey,
+              fileName: bundledOfficial.fileName,
+              sizeBytes: blob.size || bundledOfficial.sizeBytes,
+              mimeType: 'application/pdf',
+              updatedAtISO: new Date().toISOString(),
+            });
+            return;
+          }
+        }
+
+        if (bankPaper) {
+          const blob = generateBoardPyqPdfBlob(bankPaper, {
+            paperCodeOrTitle: activeFileName,
+            setSeed: bankSetSeed,
+            includeAnswers: includeBankSolutions,
+            questionLimit: 24,
+            dateLabel: `${item.dateShort} (${item.weekday})`,
+          });
+          if (!active) return;
+          const url = URL.createObjectURL(blob);
+          revokedUrl = url;
+          setPdfUrl(url);
+          setPdfSourceKind('bank');
+          setPdfSourceLabel(
+            `${formatFileSizeKb(blob.size)} · Built-in CBSE Bank PDF (${bankQuestions.length} PYQs)`
+          );
+          setPdfMeta({
+            slotKey: activeSlotKey,
+            fileName: activeFileName,
+            sizeBytes: blob.size,
+            mimeType: 'application/pdf',
+            updatedAtISO: new Date().toISOString(),
+          });
+          return;
+        }
+
+        setPdfUrl(null);
+        setPdfMeta(null);
+      } catch {
         if (active) {
           setPdfUrl(null);
           setPdfMeta(null);
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoadingPdf(false);
-      });
+      }
+    })();
 
     return () => {
       active = false;
       if (revokedUrl) URL.revokeObjectURL(revokedUrl);
     };
-  }, [item, activeSlotKey]);
+  }, [item, activeSlotKey, activeFileName, bankPaper, bankSetSeed, bankQuestions.length, includeBankSolutions]);
 
   // Countdown tick
   useEffect(() => {
@@ -223,6 +313,9 @@ export function SplitScreenSolverModal({
     const nextUrl = URL.createObjectURL(file);
     setPdfUrl(nextUrl);
     setPdfMeta(meta);
+    setPdfSourceKind('custom');
+    setPdfSourceLabel(`${formatFileSizeKb(meta.sizeBytes)} · Custom IndexedDB PDF`);
+    setViewerMode('pdf');
     onPdfAttached(activeSlotKey, meta);
   };
 
@@ -357,14 +450,40 @@ export function SplitScreenSolverModal({
               {pdfMeta ? (
                 <>
                   <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{pdfMeta.fileName}</strong>{' '}
-                  · {formatFileSizeKb(pdfMeta.sizeBytes)} · Saved offline in IndexedDB
+                  · {pdfSourceLabel}
                 </>
               ) : (
-                <>Expected file: <strong>{activeFileName}</strong> (no PDF attached yet)</>
+                <>Preparing <strong>{activeFileName}</strong>...</>
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {pdfSourceKind === 'bank' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setViewerMode((m) => (m === 'pdf' ? 'sheet' : 'pdf'))
+                    }
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+                    <span>{viewerMode === 'pdf' ? 'Text Sheet' : 'PDF View'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIncludeBankSolutions((v) => !v)}
+                    className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+                      includeBankSolutions
+                        ? 'border-emerald-600 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                        : 'border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-[#5C3B40] dark:text-[#D5BFA8]'
+                    }`}
+                  >
+                    {includeBankSolutions ? 'Solutions On' : 'Answer Key'}
+                  </button>
+                </>
+              )}
+
               <input
                 ref={fileInputRef}
                 type="file"
@@ -375,31 +494,106 @@ export function SplitScreenSolverModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[34px] px-3 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
-                <span>{pdfUrl ? 'Replace PDF' : 'Attach PDF'}</span>
+                <span>Replace PDF</span>
               </button>
 
               {pdfUrl && (
-                <a
-                  href={pdfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[34px] px-3 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Full View</span>
-                </a>
+                <>
+                  <a
+                    href={pdfUrl}
+                    download={pdfMeta?.fileName ?? activeFileName}
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+                    <span>Save PDF</span>
+                  </a>
+                  <a
+                    href={pdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Full View</span>
+                  </a>
+                </>
               )}
             </div>
           </div>
 
           {/* Embedded Viewer Body */}
-          <div className="flex-1 min-h-0 relative">
+          <div className="flex-1 min-h-0 relative overflow-hidden">
             {loadingPdf ? (
               <div className="h-full flex items-center justify-center text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-                Loading PDF from offline IndexedDB...
+                Preparing PYQ PDF for offline viewer...
+              </div>
+            ) : pdfSourceKind === 'bank' && viewerMode === 'sheet' ? (
+              <div className="h-full overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#FAF7F2] dark:bg-[#160306]">
+                <div className="rounded-xl border border-[#D4AF37]/35 bg-white dark:bg-[#24060B] p-4 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158]">
+                    {item.subjectName} ({item.subjectCode}) · {activeFileName}
+                  </div>
+                  <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+                    Showing {bankQuestions.length} Board PYQs · Max Marks /{item.defaultMaxMarks} · Toggle &ldquo;Answer Key&rdquo; above after completing the paper.
+                  </p>
+                </div>
+
+                {bankQuestions.map((q) => (
+                  <div
+                    key={q.id}
+                    className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 space-y-2 text-xs sm:text-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#7A1222] dark:text-[#E5C158] font-bold">
+                      <span>
+                        Q{q.number}. Section {q.section} · {q.marks}M · {q.pyqYear}
+                      </span>
+                      <span className="font-sans font-medium text-[#5C3B40] dark:text-[#D5BFA8]">
+                        {q.chapter}
+                      </span>
+                    </div>
+                    {q.passage && (
+                      <blockquote className="rounded-lg border-l-2 border-[#7A1222] dark:border-[#E5C158] bg-[#FAF7F2] dark:bg-[#160306] px-3 py-2 text-xs italic text-[#5C3B40] dark:text-[#D5BFA8]">
+                        {q.passage}
+                      </blockquote>
+                    )}
+                    <p className="font-medium text-[#1F080C] dark:text-[#FBF5E9] leading-relaxed">
+                      {q.prompt}
+                    </p>
+                    {q.type === 'mcq' && q.options && (
+                      <ul className="space-y-1 pl-2 text-xs text-[#3D181E] dark:text-[#E8D7C3]">
+                        {q.options.map((opt, idx) => (
+                          <li key={idx}>
+                            <strong>({String.fromCharCode(65 + idx)})</strong> {opt}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {includeBankSolutions && (
+                      <div className="pt-2 mt-2 border-t border-[#EFE5D7] dark:border-[#D4AF37]/20 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
+                        {q.type === 'mcq' && typeof q.correctOptionIndex === 'number' ? (
+                          <p>
+                            <strong>
+                              Ans: ({String.fromCharCode(65 + q.correctOptionIndex)})
+                            </strong>{' '}
+                            {q.explanation}
+                          </p>
+                        ) : (
+                          <>
+                            <div className="font-bold">CBSE Marking Scheme:</div>
+                            <ul className="list-disc pl-4 space-y-0.5">
+                              {(q.markingScheme ?? []).map((pt, idx) => (
+                                <li key={idx}>{pt}</li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             ) : pdfUrl ? (
               <object
@@ -421,7 +615,7 @@ export function SplitScreenSolverModal({
                     Attach {activeFileName}
                   </h3>
                   <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-                    Select your downloaded PDF file to store it offline in IndexedDB and view it side-by-side with the 3-hour exam timer, or solve from your printed copy and log your score on the right.
+                    Select your downloaded PDF file to store it offline in IndexedDB and view it side-by-side with the 3-hour exam timer.
                   </p>
                 </div>
                 <button

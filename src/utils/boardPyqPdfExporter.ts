@@ -29,10 +29,63 @@ function cleanPdf(text: string): string {
     .trim();
 }
 
-export function exportBoardPyqPaperToPdf(
+export interface GeneratedBoardPdfOptions {
+  paperCodeOrTitle?: string;
+  setSeed?: number;
+  includeAnswers?: boolean;
+  questionLimit?: number;
+  dateLabel?: string;
+}
+
+export function selectQuestionsForSet(
   paper: BoardPyqPaper,
-  includeAnswers: boolean
-): void {
+  setSeed = 1,
+  questionLimit = 24
+): BoardPyqPaper['questions'] {
+  const all = paper.questions;
+  if (all.length <= questionLimit || setSeed <= 0) {
+    return all;
+  }
+
+  // Group by section order to preserve CBSE Section A -> B -> C -> D -> E -> F blueprint
+  const sectionOrder: string[] = [];
+  const bySection = new Map<string, BoardPyqPaper['questions']>();
+  for (const q of all) {
+    if (!bySection.has(q.section)) {
+      sectionOrder.push(q.section);
+      bySection.set(q.section, []);
+    }
+    bySection.get(q.section)!.push(q);
+  }
+
+  const totalCount = all.length;
+  const selected: BoardPyqPaper['questions'] = [];
+  for (const sec of sectionOrder) {
+    const bucket = bySection.get(sec) ?? [];
+    const quota = Math.max(1, Math.round((bucket.length / totalCount) * questionLimit));
+    const take = Math.min(bucket.length, quota);
+    const offset = ((setSeed - 1) * Math.max(1, Math.floor(bucket.length / 3) + 1)) % bucket.length;
+    for (let i = 0; i < take; i += 1) {
+      selected.push(bucket[(offset + i) % bucket.length]);
+    }
+  }
+
+  return selected.map((q, idx) => ({
+    ...q,
+    number: idx + 1,
+  }));
+}
+
+function buildBoardPyqPdfDocument(
+  paper: BoardPyqPaper,
+  options: GeneratedBoardPdfOptions
+): jsPDF {
+  const includeAnswers = Boolean(options.includeAnswers);
+  const questions =
+    typeof options.setSeed === 'number'
+      ? selectQuestionsForSet(paper, options.setSeed, options.questionLimit ?? 24)
+      : paper.questions;
+
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -59,21 +112,22 @@ export function exportBoardPyqPaperToPdf(
   doc.setFontSize(14);
   doc.text('VENI - VIDI - VICI  |  CBSE CLASS 12 BOARD 2027', margin + 5, y + 8.5);
 
+  const subtitle = options.paperCodeOrTitle
+    ? `${paper.name} (${paper.code}) - ${options.paperCodeOrTitle.replace(/\.pdf$/i, '')}`
+    : `${paper.name} (${paper.code}) - Previous Year Question Paper (${paper.yearSpan})`;
+
   doc.setTextColor(251, 245, 233);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text(
-    cleanPdf(`${paper.name} (${paper.code}) - Previous Year Question Paper (${paper.yearSpan})`),
-    margin + 5,
-    y + 15.5
-  );
+  doc.setFontSize(10.5);
+  doc.text(cleanPdf(subtitle), margin + 5, y + 15.5);
 
+  const scheduleTag = options.dateLabel ? `Schedule: ${options.dateLabel} | ` : '';
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(213, 191, 168);
   doc.text(
     cleanPdf(
-      `Board Exam Date: ${paper.examDate} | Max Marks: ${paper.totalMarks} | Time: ${paper.durationMinutes} mins | ${paper.questions.length} Curated Board PYQs`
+      `${scheduleTag}Board Exam: ${paper.examDate} | Max Marks: ${paper.totalMarks} | Time: ${paper.durationMinutes} mins | ${questions.length} Curated PYQs`
     ),
     margin + 5,
     y + 21.5
@@ -100,7 +154,7 @@ export function exportBoardPyqPaperToPdf(
   y += instHeight + 6;
 
   // Questions
-  for (const q of paper.questions) {
+  for (const q of questions) {
     const headerStr = cleanPdf(
       `Q${q.number}. [Sec ${q.section} | ${q.marks}M | ${q.pyqYear} | ${q.chapter}]`
     );
@@ -214,6 +268,22 @@ export function exportBoardPyqPaperToPdf(
     });
   }
 
+  return doc;
+}
+
+export function generateBoardPyqPdfBlob(
+  paper: BoardPyqPaper,
+  options: GeneratedBoardPdfOptions = {}
+): Blob {
+  const doc = buildBoardPyqPdfDocument(paper, options);
+  return doc.output('blob');
+}
+
+export function exportBoardPyqPaperToPdf(
+  paper: BoardPyqPaper,
+  includeAnswers: boolean
+): void {
+  const doc = buildBoardPyqPdfDocument(paper, { includeAnswers });
   const suffix = includeAnswers ? 'PYQ-With-Solutions' : 'PYQ-Question-Paper';
   doc.save(`VENI-VIDI-VICI-${paper.shortName.replace(/\s+/g, '-')}-${suffix}.pdf`);
 }

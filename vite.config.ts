@@ -85,6 +85,20 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: /\/pyq-pdfs\/.*\.pdf$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'official-pyq-pdfs-cache',
+                expiration: {
+                  maxEntries: 30,
+                  maxAgeSeconds: 60 * 60 * 24 * 180,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
         devOptions: {
