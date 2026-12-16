@@ -94,10 +94,9 @@ jobs:
             ### VENI•VIDI•VICI — CBSE Class 12 Board 2027 Complete Study App (Android APK)
 
             Download **`VENI-VIDI-VICI.apk`** below and install it on your Android device for full offline access in Royal Crimson & Burnished Gold Dark Mode (plus Light Study Mode):
-            - **One-Time Stream Selection** — Choose **Arts**, **Commerce**, or **Science** once to unlock a dedicated, non-overlapping Board 2027 workspace
-            - **Board 2027 PYQ Papers** — 330 Arts PYQs, 205 Commerce PYQs, and 205 Science PYQs (34 curated PYQs each across Physics, Chemistry, Biology, Accountancy, Economics, Business Studies & English Core + 69 in Physical Education) with MCQs, numericals/derivations/case studies, CBSE marking schemes, chapter/year filters, and A4 PDF export
-            - **Board 2027 Study Planner** — Stream-specific Board 2027 datesheet countdowns, daily study slots, revision checklists, and PYQ trackers
-            - **Focus Timer** — 60-minute PYQ Exam Timer & 25-minute Pomodoro timer with subject breakdown
-            - **English Grammar Lab** — Shared CBSE Class 12 grammar drills, Golden Rules, and writing format checklists
+            - **Daily PYQ Paper Solver & Top Score Tracker** — 4 KPI summary cards, editable 95% Board Target Gap, subject-wise score filter strip, collapsible Chart.js Score Trend Chart, IndexedDB offline PDF attachments + bulk folder auto-matching, Split-Screen Solver (PDF viewer + 3:00:00 / 1:30:00 timer + Focus Shield), and Smart Self-Evaluation Form
+            - **Dec 18, 2026 – Mar 27, 2027 3-Phase Board Planner** — Official 10:30 AM IST CBSE 2027 exam countdowns, Slot 1 AM/PM toggle (`10:00 AM–12:00 PM` ↔ `10:00 PM–12:00 AM`), Slot 2 (`3:00 PM–5:00 PM`), and strict History + Political Science separation with conflict warning badges
+            - **One-Time Stream Selection** — Dedicated, zero-overlap workspaces for **Arts**, **Commerce**, and **Science** (205–330 interactive Board PYQs per stream)
+            - **Focus Timer & English Grammar Lab** — 3-Hr Board simulator, Pomodoro timer with Focus Shield, and CBSE Class 12 grammar drills
           files: |
             release-output/VENI-VIDI-VICI.apk

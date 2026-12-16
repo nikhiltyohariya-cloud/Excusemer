@@ -13,6 +13,9 @@ import {
   Timer,
 } from 'lucide-react';
 import {
+  SLOT_1_DAY_TIME,
+  SLOT_1_NIGHT_TIME,
+  SLOT_2_TIME,
   SLOT_CHECKLIST_LABELS,
   StreamDefinition,
 } from '../../data/multiStreamData';
@@ -32,13 +35,15 @@ import {
   StreamProgressData,
 } from '../../utils/multiStreamStorage';
 
-export type AppSection = 'dashboard' | 'papers' | 'planner' | 'timer' | 'grammar';
+export type AppSection = 'dashboard' | 'papers' | 'solver' | 'planner' | 'timer' | 'grammar';
 
 interface MultiStreamDashboardOverviewProps {
   stream: StreamDefinition;
   streamProgress: StreamProgressData;
   streakState: MultiStreamStreakState;
   grammarProgress: GrammarLabProgressState;
+  slot1NightMode: boolean;
+  solvedPapersCount: number;
   onToggleSlotCheck: (
     dayNumber: number,
     slotIndex: 1 | 2,
@@ -54,7 +59,7 @@ function getCountdownToNextExam(stream: StreamDefinition, nowMs: number) {
   const upcoming = stream.exams
     .map((exam) => ({
       exam,
-      diffMs: new Date(`${exam.dateISO}T09:00:00`).getTime() - nowMs,
+      diffMs: new Date(`${exam.dateISO}T10:30:00+05:30`).getTime() - nowMs,
     }))
     .find((entry) => entry.diffMs > 0);
 
@@ -79,6 +84,8 @@ export function MultiStreamDashboardOverview({
   streamProgress,
   streakState,
   grammarProgress,
+  slot1NightMode,
+  solvedPapersCount,
   onToggleSlotCheck,
   onAdjustPyqCount,
   onCheckInToday,
@@ -170,10 +177,10 @@ export function MultiStreamDashboardOverview({
           </div>
         </div>
 
-        {/* 5-Exam Board 2027 Schedule Strip (Strictly this stream's 5 subjects) */}
+        {/* 5-Exam Board 2027 Schedule Strip (10:30 AM IST) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
           {stream.exams.map((exam) => {
-            const targetMs = new Date(`${exam.dateISO}T09:00:00`).getTime();
+            const targetMs = new Date(`${exam.dateISO}T10:30:00+05:30`).getTime();
             const daysRemaining = Math.ceil((targetMs - nowMs) / 86400000);
             const isNext = !countdown.finished && countdown.nextExam.id === exam.id;
             const isDone = daysRemaining < 0;
@@ -196,7 +203,10 @@ export function MultiStreamDashboardOverview({
                   </span>
                 </div>
                 <div className="mt-1 text-xs sm:text-sm font-semibold text-[#1F080C] dark:text-[#FBF5E9] truncate">
-                  {exam.subject}
+                  {exam.subject} ({exam.code})
+                </div>
+                <div className="text-[10px] text-[#5C3B40] dark:text-[#D5BFA8]">
+                  {exam.timeLabel}
                 </div>
               </div>
             );
@@ -207,11 +217,19 @@ export function MultiStreamDashboardOverview({
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
             type="button"
-            onClick={() => onNavigateSection('papers')}
+            onClick={() => onNavigateSection('solver')}
             className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <FileText className="w-4 h-4" />
-            <span>Solve {stream.shortName} Board PYQ Papers</span>
+            <span>Open Daily PYQ Paper Solver</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('papers')}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <FileText className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
+            <span>Interactive {stream.shortName} PYQs</span>
           </button>
           <button
             type="button"
@@ -219,7 +237,7 @@ export function MultiStreamDashboardOverview({
             className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <CalendarDays className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
-            <span>30-Day Board Planner</span>
+            <span>Dec 18 – Mar 27 Planner</span>
           </button>
           <button
             type="button"
@@ -401,7 +419,7 @@ export function MultiStreamDashboardOverview({
             onClick={() => onNavigateSection('planner')}
             className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
-            <span>View Full 30-Day Board Schedule</span>
+            <span>View Full Board Schedule</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -409,11 +427,17 @@ export function MultiStreamDashboardOverview({
         <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#EFE5D7] dark:divide-[#D4AF37]/15">
           {activeDay.slots.map((slot) => {
             const checks = slot.slotIndex === 1 ? s1Checks : s2Checks;
+            const slotWindow =
+              slot.slotIndex === 1
+                ? slot1NightMode
+                  ? SLOT_1_NIGHT_TIME
+                  : SLOT_1_DAY_TIME
+                : SLOT_2_TIME;
             return (
               <div key={slot.slotIndex} className="p-4 sm:p-5 space-y-3">
                 <div>
                   <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A1222] dark:text-[#E5C158]">
-                    Slot {slot.slotIndex} · {slot.subject}
+                    Slot {slot.slotIndex} ({slotWindow}) · {slot.subject}
                   </div>
                   <h3 className="mt-0.5 text-sm sm:text-base font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
                     {slot.topic}
@@ -465,8 +489,27 @@ export function MultiStreamDashboardOverview({
         </div>
       </section>
 
-      {/* 4. Complete Dedicated Stream Toolkit (4 First-Class Modules — Zero Other Streams) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 4. Complete Dedicated Stream Toolkit */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <button
+          type="button"
+          onClick={() => onNavigateSection('solver')}
+          className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 hover:border-[#7A1222] dark:hover:border-[#E5C158] bg-white dark:bg-[#24060B] p-4 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+        >
+          <div className="space-y-1.5">
+            <FileText className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
+            <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              Daily PYQ Paper Solver
+            </h3>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              {solvedPapersCount} logged · Split-screen PDF viewer, 3-Hr timer, Score Tracker &amp; Trend Chart.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
+            Open Solver <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={() => onNavigateSection('papers')}
@@ -494,10 +537,10 @@ export function MultiStreamDashboardOverview({
           <div className="space-y-1.5">
             <CalendarDays className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
             <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              30-Day Board Planner
+              3-Phase Board Planner
             </h3>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              {activeStats.percent}% complete · 2 balanced study slots/day, PYQ counter, print &amp; A4 PDF plan export.
+              {activeStats.percent}% complete · Dec 18 – Mar 27 schedule, Slot 1 AM/PM toggle &amp; A4 PDF plan export.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">

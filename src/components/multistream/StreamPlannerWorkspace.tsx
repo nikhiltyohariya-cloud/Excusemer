@@ -6,23 +6,34 @@ import {
   CheckCheck,
   Clock,
   Download,
+  Maximize2,
+  Minimize2,
   Minus,
+  Moon,
   Pause,
   Play,
   Plus,
   Printer,
   RotateCcw,
+  Shield,
+  Sun,
   Timer,
   Trash2,
 } from 'lucide-react';
 import {
+  isHistoryPolSciConflict,
   PHASE_META,
   PreBoardPhase,
+  SLOT_1_DAY_TIME,
+  SLOT_1_NIGHT_TIME,
+  SLOT_2_TIME,
   SLOT_CHECKLIST_LABELS,
   StreamDefinition,
 } from '../../data/multiStreamData';
+import { useFocusShield } from '../../hooks/useFocusShield';
 import {
   computeStreamStats,
+  CustomSlotSubjectsMap,
   getSlotChecks,
   getTodayLocalISO,
   StreamProgressData,
@@ -32,6 +43,10 @@ import { exportStreamPlanToPdf } from '../../utils/streamPlanPdfExporter';
 interface StreamPlannerWorkspaceProps {
   stream: StreamDefinition;
   progress: StreamProgressData;
+  slot1NightMode: boolean;
+  customSlotSubjects: CustomSlotSubjectsMap;
+  onToggleSlot1NightMode: () => void;
+  onChangeCustomSlotSubject: (dayNumber: number, slotIndex: 1 | 2, subjectName: string) => void;
   onToggleSlotCheck: (dayNumber: number, slotIndex: 1 | 2, checkIndex: 0 | 1 | 2) => void;
   onToggleWholeSlot: (dayNumber: number, slotIndex: 1 | 2) => void;
   onAdjustPyqCount: (subjectId: string, delta: number) => void;
@@ -43,7 +58,7 @@ type TimerPreset = 'pyq60' | 'pomodoro25';
 function computeExamCountdown(exams: StreamDefinition['exams'], nowMs: number) {
   const upcoming = exams
     .map((exam) => {
-      const targetMs = new Date(`${exam.dateISO}T09:00:00`).getTime();
+      const targetMs = new Date(`${exam.dateISO}T10:30:00+05:30`).getTime();
       return { exam, targetMs, diffMs: targetMs - nowMs };
     })
     .find((item) => item.diffMs > 0);
@@ -52,7 +67,7 @@ function computeExamCountdown(exams: StreamDefinition['exams'], nowMs: number) {
     upcoming ??
     (() => {
       const last = exams[exams.length - 1];
-      const targetMs = new Date(`${last.dateISO}T09:00:00`).getTime();
+      const targetMs = new Date(`${last.dateISO}T10:30:00+05:30`).getTime();
       return { exam: last, targetMs, diffMs: Math.max(0, targetMs - nowMs) };
     })();
 
@@ -102,35 +117,37 @@ function playGentleChime() {
 export function StreamPlannerWorkspace({
   stream,
   progress,
+  slot1NightMode,
+  customSlotSubjects,
+  onToggleSlot1NightMode,
+  onChangeCustomSlotSubject,
   onToggleSlotCheck,
   onToggleWholeSlot,
   onAdjustPyqCount,
   onResetStream,
 }: StreamPlannerWorkspaceProps) {
-  const [phaseFilter, setPhaseFilter] = useState<'all' | PreBoardPhase>('all');
+  const [phaseFilter, setPhaseFilter] = useState<'all' | PreBoardPhase>(1);
   const [confirmReset, setConfirmReset] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Built-in Focus Timer (60-min PYQ & 25-min Pomodoro)
+  // Built-in Focus Timer (60-min PYQ & 25-min Pomodoro) + Focus Shield
   const [timerPreset, setTimerPreset] = useState<TimerPreset>('pyq60');
   const [secondsLeft, setSecondsLeft] = useState(60 * 60);
   const [isRunning, setIsRunning] = useState(false);
   const [completedSessions, setCompletedSessions] = useState(0);
   const [timerNotice, setTimerNotice] = useState<string | null>(null);
   const timerNoticeRef = useRef<number | null>(null);
+  const focusShield = useFocusShield(isRunning);
 
-  // Reset inline confirmation & phase filter cleanly when switching streams
   useEffect(() => {
     setConfirmReset(false);
   }, [stream.id]);
 
-  // Live 1-second exam countdown tick
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Focus timer countdown tick
   useEffect(() => {
     if (!isRunning) return;
     const id = window.setInterval(() => {
@@ -184,6 +201,8 @@ export function StreamPlannerWorkspace({
     return stream.days.filter((d) => d.phase === phaseFilter);
   }, [stream.days, phaseFilter]);
 
+  const activeSlot1Time = slot1NightMode ? SLOT_1_NIGHT_TIME : SLOT_1_DAY_TIME;
+
   const timerTotal = timerPreset === 'pyq60' ? 60 * 60 : 25 * 60;
   const timerElapsedPct = Math.min(
     100,
@@ -194,20 +213,20 @@ export function StreamPlannerWorkspace({
 
   return (
     <div className="space-y-6">
-      {/* 1. CBSE Board 2027 Exam Countdown Banner */}
+      {/* 1. Official CBSE Board 2027 Exam Countdown Banner (10:30 AM IST) */}
       <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-5 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
-              CBSE Class 12 · {stream.name} · Feb–Mar 2027
+              CBSE Class 12 · {stream.name} · Dec 18, 2026 – Mar 27, 2027
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-[#1F080C] dark:text-[#FBF5E9]">
               {countdown.finished
                 ? `${stream.shortName} Board 2027 Complete`
-                : `Next Board Exam: ${countdown.nextExam.subject}`}
+                : `Next Board Exam: ${countdown.nextExam.subject} (${countdown.nextExam.code})`}
             </h1>
             <p className="text-xs sm:text-sm text-[#5C3B40] dark:text-[#D5BFA8]">
-              {countdown.nextExam.dateLabel}, 2027 · Study Plan Progress:{' '}
+              {countdown.nextExam.dateLabel}, 2027 · {countdown.nextExam.timeLabel} · Study Plan Progress:{' '}
               <span className="font-mono tabular-nums font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
                 {stats.completedChecks}/{stats.totalChecks} ({stats.percent}%)
               </span>
@@ -227,7 +246,7 @@ export function StreamPlannerWorkspace({
                 className="min-w-[64px] sm:min-w-[74px] rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] px-2.5 py-2.5 text-center"
               >
                 <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-[#7A1222] dark:text-[#E5C158] leading-none">
-                  {unit.value}
+                  {uOr(unit.value)}
                 </div>
                 <div className="mt-1 text-[10px] uppercase tracking-wider text-[#5C3B40] dark:text-[#D5BFA8]">
                   {unit.label}
@@ -237,10 +256,10 @@ export function StreamPlannerWorkspace({
           </div>
         </div>
 
-        {/* 5-Exam Board 2027 Schedule Strip */}
+        {/* 5-Exam Official CBSE Board 2027 Schedule Strip (10:30 AM IST) */}
         <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
           {stream.exams.map((exam) => {
-            const targetMs = new Date(`${exam.dateISO}T09:00:00`).getTime();
+            const targetMs = new Date(`${exam.dateISO}T10:30:00+05:30`).getTime();
             const daysRemaining = Math.ceil((targetMs - nowMs) / 86400000);
             const isNext = !countdown.finished && countdown.nextExam.id === exam.id;
             const isDone = daysRemaining < 0;
@@ -263,7 +282,10 @@ export function StreamPlannerWorkspace({
                   </span>
                 </div>
                 <div className="mt-1 text-xs sm:text-sm font-semibold text-[#1F080C] dark:text-[#FBF5E9] truncate">
-                  {exam.subject}
+                  {exam.subject} ({exam.code})
+                </div>
+                <div className="text-[10px] text-[#5C3B40] dark:text-[#D5BFA8]">
+                  {exam.timeLabel}
                 </div>
               </div>
             );
@@ -275,23 +297,30 @@ export function StreamPlannerWorkspace({
         </p>
       </section>
 
-      {/* 2. Built-in Quick Focus Timer & Subject-wise PYQ Counter */}
+      {/* 2. Built-in Quick Focus Timer (+ Focus Shield) & Subject-wise PYQ Counter */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Built-in Focus Timer */}
         <section className="lg:col-span-5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Timer className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
               <h2 className="text-sm font-bold tracking-wide text-[#1F080C] dark:text-[#FBF5E9]">
-                Focus Timer
+                Focus Timer &amp; Shield
               </h2>
             </div>
-            <span className="text-xs font-mono tabular-nums text-[#5C3B40] dark:text-[#D5BFA8]">
-              {completedSessions} done today
-            </span>
+            <button
+              type="button"
+              onClick={() => void focusShield.toggleShield()}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                focusShield.shieldActive
+                  ? 'border-emerald-600 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[#E5D8C5] dark:border-[#D4AF37]/25 text-[#5C3B40] dark:text-[#D5BFA8]'
+              }`}
+            >
+              {focusShield.shieldActive ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+              <span>{focusShield.shieldActive ? 'Shield On' : 'Shield'}</span>
+            </button>
           </div>
 
-          {/* Preset Switcher */}
           <div className="grid grid-cols-2 gap-2 p-1 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2] dark:bg-[#160306]">
             <button
               type="button"
@@ -317,16 +346,18 @@ export function StreamPlannerWorkspace({
             </button>
           </div>
 
-          {/* Digital Clock & Bar */}
           <div className="text-center py-2">
             <div className="font-mono tabular-nums text-4xl sm:text-5xl font-semibold tracking-tight text-[#1F080C] dark:text-[#FBF5E9]">
               {timerMins}:{timerSecs}
             </div>
-            <p className="mt-1 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              {timerPreset === 'pyq60'
-                ? 'Timed 1-hour PYQ paper / NCERT revision sprint'
-                : 'Deep focus Pomodoro block (25 min study)'}
-            </p>
+            <div className="mt-1 flex items-center justify-center gap-3 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              <span>{completedSessions} done</span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                <Shield className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+                Switches: {focusShield.distractions}
+              </span>
+            </div>
             <div className="mt-3 h-1.5 w-full rounded-full bg-[#EFE5D7] dark:bg-[#3A0A12] overflow-hidden">
               <div
                 className="h-full bg-[#7A1222] dark:bg-[#E5C158] transition-all duration-500"
@@ -335,13 +366,25 @@ export function StreamPlannerWorkspace({
             </div>
           </div>
 
+          {focusShield.lastAlertMessage && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+              <span>{focusShield.lastAlertMessage}</span>
+              <button
+                type="button"
+                onClick={focusShield.dismissAlert}
+                className="font-bold underline shrink-0 cursor-pointer"
+              >
+                OK
+              </button>
+            </div>
+          )}
+
           {timerNotice && (
             <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
               {timerNotice}
             </div>
           )}
 
-          {/* Controls */}
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -397,7 +440,7 @@ export function StreamPlannerWorkspace({
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <span className="text-xs sm:text-sm font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
-                        {subj.name}
+                        {subj.name} ({subj.code})
                       </span>
                       <span className="ml-2 text-xs font-mono tabular-nums text-[#5C3B40] dark:text-[#D5BFA8]">
                         {count}/{subj.defaultTargetPyqs} ({pct}%)
@@ -445,10 +488,40 @@ export function StreamPlannerWorkspace({
         </section>
       </div>
 
-      {/* 3. Phase Filter + Export PDF / Print / Reset Stream Bar */}
-      <section className="no-print space-y-3">
+      {/* 3. Daily Fixed Study Blocks Toggle + Phase Filter + Export/Reset Bar */}
+      <section className="no-print rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              Daily Study Windows
+            </div>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              Slot 1: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{activeSlot1Time}</strong> · Slot 2:{' '}
+              <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{SLOT_2_TIME}</strong>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onToggleSlot1NightMode}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors shrink-0"
+          >
+            {slot1NightMode ? (
+              <>
+                <Moon className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
+                <span>Slot 1: {SLOT_1_NIGHT_TIME} (Switch to 10 AM)</span>
+              </>
+            ) : (
+              <>
+                <Sun className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
+                <span>Slot 1: {SLOT_1_DAY_TIME} (Switch to 10 PM)</span>
+              </>
+            )}
+          </button>
+        </div>
+
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Phase Filter Buttons */}
+          {/* 3 Phase Filter Buttons + All */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {PHASE_META.map((phase) => {
               const active = phaseFilter === phase.id;
@@ -460,7 +533,7 @@ export function StreamPlannerWorkspace({
                   className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
                     active
                       ? 'border-[#7A1222] dark:border-[#E5C158] bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
-                      : 'border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
+                      : 'border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
                   }`}
                 >
                   <span>{phase.shortLabel}</span>
@@ -484,7 +557,7 @@ export function StreamPlannerWorkspace({
             <button
               type="button"
               onClick={() => window.print()}
-              className="min-h-[42px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] hover:bg-[#FAF7F2] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[42px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>Print</span>
@@ -494,7 +567,7 @@ export function StreamPlannerWorkspace({
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="min-h-[42px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-white dark:bg-[#24060B] text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[42px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-500/40 bg-[#FAF7F2] dark:bg-[#160306] text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>Reset {stream.shortName}</span>
@@ -528,7 +601,7 @@ export function StreamPlannerWorkspace({
         </div>
       </section>
 
-      {/* 4. 30-Day Schedule Cards (2 Study Slots x 3 Interactive Checkboxes Each) */}
+      {/* 4. Daily Schedule Cards (Dec 18, 2026 – Mar 27, 2027) */}
       <section className="space-y-4">
         {filteredDays.map((day) => {
           const s1Checks = getSlotChecks(progress, day.dayNumber, 1);
@@ -538,11 +611,21 @@ export function StreamPlannerWorkspace({
           const isToday = day.dateISO === todayISO;
           const phaseMeta = PHASE_META.find((p) => p.id === day.phase);
 
+          const customOverride = customSlotSubjects[String(day.dayNumber)];
+          const effectiveSlot1Subject = customOverride?.slot1 ?? day.slots[0].subject;
+          const effectiveSlot2Subject = customOverride?.slot2 ?? day.slots[1].subject;
+          const hasHisPolConflict = isHistoryPolSciConflict(
+            effectiveSlot1Subject,
+            effectiveSlot2Subject
+          );
+
           return (
             <article
               key={day.dayNumber}
               className={`rounded-2xl border bg-white dark:bg-[#24060B] overflow-hidden transition-colors ${
-                day.isExamDay
+                hasHisPolConflict
+                  ? 'border-rose-600 dark:border-rose-400'
+                  : day.isExamDay
                   ? 'border-[#7A1222] dark:border-[#E5C158]'
                   : isToday
                   ? 'border-[#7A1222]/60 dark:border-[#D4AF37]/60'
@@ -551,7 +634,7 @@ export function StreamPlannerWorkspace({
             >
               {/* Day Header */}
               <div className="px-4 sm:px-5 py-3.5 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15 flex flex-wrap items-center justify-between gap-2 bg-[#FAF7F2]/70 dark:bg-[#1B0408]">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <CalendarDays className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158] shrink-0" />
                   <span className="font-mono tabular-nums text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
                     {day.dateShort} ({day.weekday})
@@ -562,7 +645,13 @@ export function StreamPlannerWorkspace({
                   </span>
                   {day.isExamDay && day.examSubjectToday && (
                     <span className="text-xs font-bold uppercase tracking-wider text-[#7A1222] dark:text-[#E5C158]">
-                      · Full Board Mock: {day.examSubjectToday}
+                      · Exam Day: {day.examSubjectToday}
+                    </span>
+                  )}
+                  {hasHisPolConflict && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[11px] font-bold">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      Warning: History &amp; Political Science paired on same day
                     </span>
                   )}
                 </div>
@@ -580,21 +669,24 @@ export function StreamPlannerWorkspace({
                 </div>
               </div>
 
-              {/* 2 Study Slots Side by Side on Desktop, Stacked on Mobile */}
+              {/* 2 Study Slots */}
               <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#EFE5D7] dark:divide-[#D4AF37]/15">
                 {day.slots.map((slot) => {
                   const checks = slot.slotIndex === 1 ? s1Checks : s2Checks;
                   const slotAllDone = checks.every(Boolean);
+                  const effectiveSubject =
+                    slot.slotIndex === 1 ? effectiveSlot1Subject : effectiveSlot2Subject;
+                  const slotTimeWindow =
+                    slot.slotIndex === 1 ? activeSlot1Time : SLOT_2_TIME;
 
                   return (
                     <div key={slot.slotIndex} className="p-4 sm:p-5 space-y-3">
-                      {/* Slot Title Row */}
                       <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A1222] dark:text-[#E5C158]">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7A1222] dark:text-[#E5C158]">
                             <Clock className="w-3.5 h-3.5 shrink-0" />
                             <span>
-                              Slot {slot.slotIndex} · {slot.subject}
+                              Slot {slot.slotIndex} ({slotTimeWindow}) · {effectiveSubject}
                             </span>
                           </div>
                           <h3 className="text-sm sm:text-base font-semibold text-[#1F080C] dark:text-[#FBF5E9] leading-snug">
@@ -617,7 +709,28 @@ export function StreamPlannerWorkspace({
                         </button>
                       </div>
 
-                      {/* 3 Required Interactive Checkboxes */}
+                      {/* Manual Subject Pairing Control (Demonstrates History + Pol Sci Conflict Guard) */}
+                      <div className="no-print flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-[#5C3B40] dark:text-[#D5BFA8]">
+                          Assigned Subject:
+                        </span>
+                        <select
+                          aria-label={`Override subject for Day ${day.dayNumber} Slot ${slot.slotIndex}`}
+                          value={effectiveSubject}
+                          onChange={(e) =>
+                            onChangeCustomSlotSubject(day.dayNumber, slot.slotIndex, e.target.value)
+                          }
+                          className="px-2 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-[#1F080C] dark:text-[#FBF5E9] font-semibold cursor-pointer"
+                        >
+                          {stream.subjects.map((subj) => (
+                            <option key={subj.id} value={subj.name}>
+                              {subj.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* 3 Interactive Checkboxes */}
                       <div className="space-y-2">
                         {SLOT_CHECKLIST_LABELS.map((label, idx) => {
                           const checkIdx = idx as 0 | 1 | 2;
@@ -667,4 +780,8 @@ export function StreamPlannerWorkspace({
       </section>
     </div>
   );
+}
+
+function uOr(val: string) {
+  return val;
 }

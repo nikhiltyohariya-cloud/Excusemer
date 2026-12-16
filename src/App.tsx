@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   BookOpenCheck,
   CalendarDays,
+  FileCheck2,
   FileText,
   LayoutDashboard,
   Moon,
@@ -14,18 +15,28 @@ import {
   AllStreamsProgress,
   clearLockedStream,
   createEmptyStreamProgress,
+  CustomSlotSubjectsMap,
   getSlotChecks,
   GrammarLabProgressState,
   loadAllStreamsProgress,
+  loadBoardTargetPercent,
+  loadCustomSlotSubjects,
   loadGrammarLabProgress,
   loadLockedStream,
   loadMultiStreamStreak,
+  loadPyqSolverScores,
+  loadSlot1NightMode,
   MultiStreamStreakState,
+  PyqScoreLogEntry,
   recordStudyActivityToday,
   saveAllStreamsProgress,
+  saveBoardTargetPercent,
+  saveCustomSlotSubjects,
   saveGrammarLabProgress,
   saveLockedStream,
   saveMultiStreamStreak,
+  savePyqSolverScores,
+  saveSlot1NightMode,
   slotKey,
 } from './utils/multiStreamStorage';
 import { SplashScreen } from './components/shared/SplashScreen';
@@ -38,6 +49,7 @@ import {
 } from './components/multistream/MultiStreamDashboardOverview';
 import { StreamPlannerWorkspace } from './components/multistream/StreamPlannerWorkspace';
 import { StreamPyqPapersWorkspace } from './components/multistream/StreamPyqPapersWorkspace';
+import { DailyPyqSolverWorkspace } from './components/multistream/DailyPyqSolverWorkspace';
 import { StreamFocusTimerWorkspace } from './components/multistream/StreamFocusTimerWorkspace';
 import { EnglishGrammarLabWorkspace } from './components/multistream/EnglishGrammarLabWorkspace';
 
@@ -52,6 +64,12 @@ const NAV_SECTIONS: {
     desktopLabel: 'Overview',
     mobileLabel: 'Overview',
     icon: LayoutDashboard,
+  },
+  {
+    id: 'solver',
+    desktopLabel: 'Daily PYQ Solver',
+    mobileLabel: 'Solver',
+    icon: FileCheck2,
   },
   {
     id: 'papers',
@@ -85,12 +103,10 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [section, setSection] = useState<AppSection>('dashboard');
 
-  // One-time stream lock (persisted in localStorage) — zero overlap between streams
   const [lockedStreamId, setLockedStreamId] = useState<StreamId | null>(() =>
     loadLockedStream()
   );
 
-  // Per-stream progress, streak & Grammar Lab persistence
   const [allProgress, setAllProgress] = useState<AllStreamsProgress>(() =>
     loadAllStreamsProgress()
   );
@@ -100,8 +116,27 @@ export default function App() {
   const [grammarProgress, setGrammarProgress] = useState<GrammarLabProgressState>(() =>
     loadGrammarLabProgress()
   );
+  const [slot1NightMode, setSlot1NightMode] = useState<boolean>(() =>
+    loadSlot1NightMode()
+  );
+  const [boardTargetPercent, setBoardTargetPercent] = useState<number>(() =>
+    loadBoardTargetPercent()
+  );
 
-  // Sync Tailwind v4 dark class & browser theme-color meta
+  const effectiveStreamId: StreamId = lockedStreamId ?? 'arts';
+  const [customSlotSubjects, setCustomSlotSubjects] = useState<CustomSlotSubjectsMap>(() =>
+    loadCustomSlotSubjects(effectiveStreamId)
+  );
+  const [pyqSolverScores, setPyqSolverScores] = useState<PyqScoreLogEntry[]>(() =>
+    loadPyqSolverScores(effectiveStreamId)
+  );
+
+  // Sync stream-specific overrides & solver scores when lockedStreamId switches
+  useEffect(() => {
+    setCustomSlotSubjects(loadCustomSlotSubjects(effectiveStreamId));
+    setPyqSolverScores(loadPyqSolverScores(effectiveStreamId));
+  }, [effectiveStreamId]);
+
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -128,6 +163,22 @@ export default function App() {
     saveGrammarLabProgress(grammarProgress);
   }, [grammarProgress]);
 
+  useEffect(() => {
+    saveSlot1NightMode(slot1NightMode);
+  }, [slot1NightMode]);
+
+  useEffect(() => {
+    saveBoardTargetPercent(boardTargetPercent);
+  }, [boardTargetPercent]);
+
+  useEffect(() => {
+    saveCustomSlotSubjects(effectiveStreamId, customSlotSubjects);
+  }, [effectiveStreamId, customSlotSubjects]);
+
+  useEffect(() => {
+    savePyqSolverScores(effectiveStreamId, pyqSolverScores);
+  }, [effectiveStreamId, pyqSolverScores]);
+
   const touchStreak = () => {
     setStreakState((prev) => recordStudyActivityToday(prev));
   };
@@ -151,7 +202,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // If the student hasn't chosen their stream yet, show the one-time selection screen
   if (!lockedStreamId) {
     return (
       <>
@@ -238,6 +288,32 @@ export default function App() {
       ...prev,
       [lockedStreamId]: createEmptyStreamProgress(lockedStreamId),
     }));
+    setCustomSlotSubjects({});
+  };
+
+  const handleChangeCustomSlotSubject = (
+    dayNumber: number,
+    slotIndex: 1 | 2,
+    subjectName: string
+  ) => {
+    const key = String(dayNumber);
+    setCustomSlotSubjects((prev) => ({
+      ...prev,
+      [key]: {
+        ...prev[key],
+        [slotIndex === 1 ? 'slot1' : 'slot2']: subjectName,
+      },
+    }));
+  };
+
+  const handleAddSolverScore = (entry: PyqScoreLogEntry) => {
+    setPyqSolverScores((prev) => [entry, ...prev]);
+    // Also increment the subject's PYQ count automatically if not already updated for this queue item
+    handleAdjustPyqCount(entry.subjectId, 1);
+  };
+
+  const handleDeleteSolverScore = (scoreId: string) => {
+    setPyqSolverScores((prev) => prev.filter((s) => s.id !== scoreId));
   };
 
   const handleToggleLearnedRule = (ruleId: string) => {
@@ -290,7 +366,6 @@ export default function App() {
         {/* Top Desktop & Mobile Header — VENI•VIDI•VICI */}
         <header className="no-print sticky top-0 z-40 h-14 md:h-16 border-b border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white/95 dark:bg-[#2B060B]/95 backdrop-blur-md">
           <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-5">
-            {/* Inbuilt Logo Thumbnail + VENI•VIDI•VICI Wordmark + Stream Label */}
             <button
               type="button"
               onClick={() => handleNavigateSection('dashboard')}
@@ -321,10 +396,9 @@ export default function App() {
               </div>
             </button>
 
-            {/* Desktop Navigation — Dedicated 5 Sections for Locked Stream */}
             <nav
               aria-label="Primary sections"
-              className="hidden md:flex items-center gap-4 lg:gap-6 text-xs lg:text-sm font-medium"
+              className="hidden md:flex items-center gap-3.5 lg:gap-5 text-xs lg:text-sm font-medium"
             >
               {NAV_SECTIONS.map((item) => {
                 const isActive = section === item.id;
@@ -346,7 +420,6 @@ export default function App() {
               })}
             </nav>
 
-            {/* Right Controls: PWA Install + One-Tap Light Study Mode Toggle */}
             <div className="flex items-center gap-2 shrink-0">
               <PWAInstallButton />
 
@@ -376,7 +449,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main Content Workspace — 100% Dedicated to Chosen Stream */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 pb-24 md:py-8">
           {section === 'dashboard' && (
             <MultiStreamDashboardOverview
@@ -384,11 +456,25 @@ export default function App() {
               streamProgress={activeProgress}
               streakState={streakState}
               grammarProgress={grammarProgress}
+              slot1NightMode={slot1NightMode}
+              solvedPapersCount={pyqSolverScores.length}
               onToggleSlotCheck={handleToggleSlotCheck}
               onAdjustPyqCount={handleAdjustPyqCount}
               onCheckInToday={touchStreak}
               onNavigateSection={handleNavigateSection}
               onChangeStream={handleChangeStream}
+            />
+          )}
+
+          {section === 'solver' && (
+            <DailyPyqSolverWorkspace
+              stream={activeStream}
+              scores={pyqSolverScores}
+              targetPercent={boardTargetPercent}
+              onUpdateTargetPercent={setBoardTargetPercent}
+              onAddScore={handleAddSolverScore}
+              onDeleteScore={handleDeleteSolverScore}
+              onActivity={touchStreak}
             />
           )}
 
@@ -404,6 +490,10 @@ export default function App() {
             <StreamPlannerWorkspace
               stream={activeStream}
               progress={activeProgress}
+              slot1NightMode={slot1NightMode}
+              customSlotSubjects={customSlotSubjects}
+              onToggleSlot1NightMode={() => setSlot1NightMode((v) => !v)}
+              onChangeCustomSlotSubject={handleChangeCustomSlotSubject}
               onToggleSlotCheck={handleToggleSlotCheck}
               onToggleWholeSlot={handleToggleWholeSlot}
               onAdjustPyqCount={handleAdjustPyqCount}
@@ -430,24 +520,23 @@ export default function App() {
           )}
         </main>
 
-        {/* Quiet Editorial Desktop Footer */}
         <footer className="no-print hidden md:block border-t border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white dark:bg-[#24060B] py-4 px-6">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
             <span className="font-display tracking-[0.12em] font-semibold text-[#7A1222] dark:text-[#E5C158]">
               VENI•VIDI•VICI
             </span>
             <span>
-              CBSE Class 12 {activeStream.shortName} · Board 2027 PYQ Papers, Planner, Focus Timer &amp; Grammar Lab
+              CBSE Class 12 {activeStream.shortName} · Daily PYQ Solver, Score Tracker, Planner, Focus Shield &amp; Grammar Lab
             </span>
           </div>
         </footer>
 
-        {/* Fixed Bottom Mobile Navigation Bar (5 Dedicated Thumb Targets for Locked Stream) */}
+        {/* Fixed Bottom Mobile Navigation Bar (6 Thumb Targets) */}
         <nav
           aria-label="Mobile navigation"
           className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white/95 dark:bg-[#2B060B]/95 backdrop-blur-md pb-safe"
         >
-          <div className="grid grid-cols-5 h-[62px]">
+          <div className="grid grid-cols-6 h-[60px]">
             {NAV_SECTIONS.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.id;
@@ -456,7 +545,7 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => handleNavigateSection(item.id)}
-                  className={`relative flex flex-col items-center justify-center gap-1 min-h-[56px] transition-colors cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center gap-1 min-h-[54px] transition-colors cursor-pointer ${
                     isActive
                       ? 'text-[#7A1222] dark:text-[#E5C158]'
                       : 'text-[#5C3B40] dark:text-[#C5AE98]'
@@ -465,10 +554,10 @@ export default function App() {
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-b-full bg-[#7A1222] dark:bg-[#E5C158]"
+                      className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-b-full bg-[#7A1222] dark:bg-[#E5C158]"
                     />
                   )}
-                  <Icon className="w-5 h-5" strokeWidth={isActive ? 2.25 : 1.75} />
+                  <Icon className="w-4 h-4" strokeWidth={isActive ? 2.25 : 1.75} />
                   <span className="text-[10px] font-medium leading-none whitespace-nowrap">
                     {item.mobileLabel}
                   </span>

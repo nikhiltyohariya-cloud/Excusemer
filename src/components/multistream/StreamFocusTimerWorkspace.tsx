@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
+  Shield,
   Timer,
   Trash2,
 } from 'lucide-react';
 import { StreamDefinition } from '../../data/multiStreamData';
+import { useFocusShield } from '../../hooks/useFocusShield';
 import {
   loadStreamTimerSessions,
   saveStreamTimerSessions,
@@ -35,16 +40,16 @@ const TIMER_PRESETS: TimerPresetOption[] = [
     detail: 'Full 180-minute CBSE Board 2027 exam simulation',
   },
   {
+    id: 'drill90',
+    label: '1.5-Hr Half Drill',
+    minutes: 90,
+    detail: 'Timed 90-minute 2-PYQ Sprint block',
+  },
+  {
     id: 'pyq60',
     label: '60m PYQ Sprint',
     minutes: 60,
     detail: 'Timed 1-hour Board PYQ paper or NCERT revision slot',
-  },
-  {
-    id: 'rev45',
-    label: '45m Deep Study',
-    minutes: 45,
-    detail: 'Focused chapter derivation, numericals, or answer writing',
   },
   {
     id: 'pomodoro25',
@@ -99,9 +104,10 @@ export function StreamFocusTimerWorkspace({
     loadStreamTimerSessions(stream.id)
   );
   const noticeTimerRef = useRef<number | null>(null);
+  const focusShield = useFocusShield(isRunning);
 
   const activePreset =
-    TIMER_PRESETS.find((p) => p.id === presetId) ?? TIMER_PRESETS[1];
+    TIMER_PRESETS.find((p) => p.id === presetId) ?? TIMER_PRESETS[2];
 
   useEffect(() => {
     setSelectedSubject(stream.subjects[0].name);
@@ -151,6 +157,7 @@ export function StreamFocusTimerWorkspace({
       });
     }, 1000);
     return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRunning, activePreset, selectedSubject, stream.shortName]);
 
   const handleSelectPreset = (preset: TimerPresetOption) => {
@@ -190,25 +197,37 @@ export function StreamFocusTimerWorkspace({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
-              {stream.shortName} Board 2027 · Pomodoro &amp; Exam Clock
+              {stream.shortName} Board 2027 · Pomodoro, Exam Clock &amp; Focus Shield
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-[#1F080C] dark:text-[#FBF5E9]">
               Board Focus Timer
             </h1>
             <p className="text-xs sm:text-sm text-[#5C3B40] dark:text-[#D5BFA8]">
-              Simulate full 3-hour CBSE Board papers, 60-min PYQ sprints, or 25-min Pomodoros tagged to your {stream.shortName} subjects.
+              Simulate full 3-hour CBSE Board papers, 1.5-hr PYQ drills, or 25-min Pomodoros protected by Focus Shield.
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] px-4 py-3 text-left sm:text-right shrink-0">
-            <div className="text-[11px] uppercase tracking-wider text-[#5C3B40] dark:text-[#D5BFA8]">
-              Logged Focus
-            </div>
-            <div className="font-mono tabular-nums text-xl font-bold text-[#7A1222] dark:text-[#E5C158]">
-              {Math.floor(totalFocusedMinutes / 60)}h {totalFocusedMinutes % 60}m
-            </div>
-            <div className="text-[11px] font-mono tabular-nums text-[#5C3B40] dark:text-[#D5BFA8]">
-              {sessions.length} session{sessions.length === 1 ? '' : 's'}
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => void focusShield.toggleShield()}
+              className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                focusShield.shieldActive
+                  ? 'border-emerald-600 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-[#1F080C] dark:text-[#FBF5E9]'
+              }`}
+            >
+              {focusShield.shieldActive ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              <span>{focusShield.shieldActive ? 'Focus Shield Active' : 'Enable Focus Shield'}</span>
+            </button>
+
+            <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] px-4 py-2 text-left sm:text-right">
+              <div className="text-[10px] uppercase tracking-wider text-[#5C3B40] dark:text-[#D5BFA8]">
+                Logged Focus
+              </div>
+              <div className="font-mono tabular-nums text-lg font-bold text-[#7A1222] dark:text-[#E5C158]">
+                {Math.floor(totalFocusedMinutes / 60)}h {totalFocusedMinutes % 60}m
+              </div>
             </div>
           </div>
         </div>
@@ -217,7 +236,6 @@ export function StreamFocusTimerWorkspace({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Main Timer Console */}
         <section className="lg:col-span-7 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-5 sm:p-6 space-y-6">
-          {/* Mode Presets */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {TIMER_PRESETS.map((preset) => {
               const active = preset.id === presetId;
@@ -238,10 +256,13 @@ export function StreamFocusTimerWorkspace({
             })}
           </div>
 
-          {/* Subject Tag Selector (Strictly the Chosen Stream's 5 Subjects) */}
           <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C3B40] dark:text-[#D5BFA8]">
-              Active {stream.shortName} Subject
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5C3B40] dark:text-[#D5BFA8]">
+              <span>Active {stream.shortName} Subject</span>
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                <Shield className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+                Tab Switches: {focusShield.distractions}
+              </span>
             </div>
             <div className="flex flex-wrap gap-2">
               {stream.subjects.map((subj) => {
@@ -305,6 +326,22 @@ export function StreamFocusTimerWorkspace({
             </p>
           </div>
 
+          {focusShield.lastAlertMessage && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{focusShield.lastAlertMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={focusShield.dismissAlert}
+                className="font-bold underline shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {notice && (
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -312,7 +349,6 @@ export function StreamFocusTimerWorkspace({
             </div>
           )}
 
-          {/* Action Buttons */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <button
               type="button"

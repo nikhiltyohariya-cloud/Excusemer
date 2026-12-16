@@ -59,7 +59,7 @@ export function exportStreamPlanToPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.text(
-    sanitizePdfText(`CBSE Class 12 ${stream.name} (Dec 15, 2026 - Jan 13, 2027)`),
+    sanitizePdfText(`CBSE Class 12 ${stream.name} (Dec 18, 2026 - Mar 27, 2027)`),
     margin + 5,
     y + 16
   );
@@ -94,7 +94,7 @@ export function exportStreamPlanToPdf(
   doc.setTextColor(31, 8, 12);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.text('CBSE Board 2027 Exam Schedule', margin, y);
+  doc.text('CBSE Board 2027 Exam Schedule (10:30 AM IST)', margin, y);
   y += 4;
 
   const colW = contentWidth / stream.exams.length;
@@ -110,7 +110,7 @@ export function exportStreamPlanToPdf(
     doc.setTextColor(31, 8, 12);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
-    doc.text(sanitizePdfText(exam.shortSubject), x + 2, y + 10.6);
+    doc.text(sanitizePdfText(`${exam.shortSubject} (${exam.code})`), x + 2, y + 10.6);
   });
   y += 19;
 
@@ -152,8 +152,8 @@ export function exportStreamPlanToPdf(
   );
   y += 6;
 
-  // Phases 1..4
-  const phases: PreBoardPhase[] = [1, 2, 3, 4];
+  // Phases 1..3
+  const phases: PreBoardPhase[] = [1, 2, 3];
   for (const phase of phases) {
     const meta = PHASE_META.find((p) => p.id === phase);
     const phaseDays = stream.days.filter((d) => d.phase === phase);

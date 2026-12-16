@@ -6,7 +6,31 @@ const KEYS = {
   streak: 'vvv_ms_v1_streak',
   grammar: 'vvv_ms_v1_grammar',
   timerSessions: 'vvv_ms_v2_timer_sessions',
+  slot1NightMode: 'vvv_ms_v2_slot1_night_mode',
+  customSlotSubjects: 'vvv_ms_v2_custom_slot_subjects',
+  pyqSolverScores: 'vvv_pyq_solver_scores_v1',
+  boardTargetPercent: 'vvv_pyq_target_percent_v1',
 } as const;
+
+export interface PyqScoreLogEntry {
+  id: string;
+  streamId: StreamId;
+  queueItemId?: string;
+  dateISO: string;
+  subjectId: string;
+  subjectName: string;
+  subjectCode: string;
+  paperCode: string;
+  marksObtained: number;
+  maxMarks: number;
+  percent: number;
+  timeTakenMins: number;
+  weakChapters: string[];
+  mistakesNote: string;
+  loggedAtISO: string;
+}
+
+export type CustomSlotSubjectsMap = Record<string, { slot1?: string; slot2?: string }>;
 
 export interface StreamTimerSession {
   id: string;
@@ -363,4 +387,93 @@ export function computeStreamStats(streamId: StreamId, progress: StreamProgressD
     totalPyqs,
     totalTargetPyqs,
   };
+}
+
+export function loadSlot1NightMode(): boolean {
+  try {
+    return localStorage.getItem(KEYS.slot1NightMode) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveSlot1NightMode(isNight: boolean): void {
+  try {
+    localStorage.setItem(KEYS.slot1NightMode, isNight ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadCustomSlotSubjects(streamId: StreamId): CustomSlotSubjectsMap {
+  try {
+    const raw = localStorage.getItem(`${KEYS.customSlotSubjects}_${streamId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    return parsed as CustomSlotSubjectsMap;
+  } catch {
+    return {};
+  }
+}
+
+export function saveCustomSlotSubjects(
+  streamId: StreamId,
+  map: CustomSlotSubjectsMap
+): void {
+  try {
+    localStorage.setItem(`${KEYS.customSlotSubjects}_${streamId}`, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadPyqSolverScores(streamId: StreamId): PyqScoreLogEntry[] {
+  try {
+    const raw = localStorage.getItem(`${KEYS.pyqSolverScores}_${streamId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PyqScoreLogEntry =>
+        item &&
+        typeof item === 'object' &&
+        typeof item.id === 'string' &&
+        typeof item.marksObtained === 'number' &&
+        typeof item.maxMarks === 'number'
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function savePyqSolverScores(
+  streamId: StreamId,
+  entries: PyqScoreLogEntry[]
+): void {
+  try {
+    localStorage.setItem(`${KEYS.pyqSolverScores}_${streamId}`, JSON.stringify(entries));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadBoardTargetPercent(): number {
+  try {
+    const raw = localStorage.getItem(KEYS.boardTargetPercent);
+    if (!raw) return 95;
+    const val = Number(raw);
+    return Number.isFinite(val) && val >= 40 && val <= 100 ? Math.round(val) : 95;
+  } catch {
+    return 95;
+  }
+}
+
+export function saveBoardTargetPercent(target: number): void {
+  try {
+    const clamped = Math.min(100, Math.max(40, Math.round(target)));
+    localStorage.setItem(KEYS.boardTargetPercent, String(clamped));
+  } catch {
+    // ignore storage errors
+  }
 }
