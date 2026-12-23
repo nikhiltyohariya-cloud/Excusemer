@@ -122,12 +122,13 @@ export function SplitScreenSolverModal({
 
   const bankSetSeed = useMemo(() => {
     if (!item) return 1;
+    const sessionOffset = item.sessionTime === 'evening' ? 37 : 0;
     const extraOffset = activeSlotKey.endsWith('-set2')
       ? 11
       : activeSlotKey.endsWith('-set3')
       ? 23
       : 0;
-    return Math.max(1, item.dayNumber + extraOffset);
+    return Math.max(1, item.dayNumber + sessionOffset + extraOffset);
   }, [item, activeSlotKey]);
 
   const paperQuestions = useMemo(() => {
@@ -373,7 +374,7 @@ export function SplitScreenSolverModal({
           <FileText className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158] shrink-0" />
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158] truncate">
-              {item.dateShort} ({item.weekday}) · {item.subjectName} ({item.subjectCode})
+              {item.dateShort} ({item.weekday}) · {item.sessionLabel} · {item.subjectName} ({item.subjectCode})
             </div>
             <h2 className="text-sm sm:text-base font-bold truncate">{activeTitle}</h2>
           </div>

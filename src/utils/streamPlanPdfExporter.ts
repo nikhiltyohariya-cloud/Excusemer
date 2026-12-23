@@ -59,7 +59,7 @@ export function exportStreamPlanToPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.text(
-    sanitizePdfText(`CBSE Class 12 ${stream.name} (Dec 18, 2026 - Mar 27, 2027)`),
+    sanitizePdfText(`CBSE Class 12 ${stream.name} (Jan 1, 2027 - Mar 27, 2027)`),
     margin + 5,
     y + 16
   );

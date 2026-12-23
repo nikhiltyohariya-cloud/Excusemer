@@ -12,7 +12,6 @@ import { STREAMS, StreamId } from './data/multiStreamData';
 import { loadTheme, saveTheme } from './utils/storage';
 import {
   AllStreamsProgress,
-  clearLockedStream,
   computeCurrentStreak,
   createEmptyStreamProgress,
   CustomSlotSubjectsMap,
@@ -22,7 +21,6 @@ import {
   loadBoardTargetPercent,
   loadCustomSlotSubjects,
   loadGrammarLabProgress,
-  loadLockedStream,
   loadMultiStreamStreak,
   loadPyqSolverScores,
   loadSlot1NightMode,
@@ -33,7 +31,6 @@ import {
   saveBoardTargetPercent,
   saveCustomSlotSubjects,
   saveGrammarLabProgress,
-  saveLockedStream,
   saveMultiStreamStreak,
   savePyqSolverScores,
   saveSlot1NightMode,
@@ -42,7 +39,6 @@ import {
 import { SplashScreen } from './components/shared/SplashScreen';
 import { PWAInstallButton } from './components/shared/PWAInstallButton';
 import { OfflineIndicator } from './components/shared/OfflineIndicator';
-import { StreamOnboardingScreen } from './components/multistream/StreamOnboardingScreen';
 import {
   AppSection,
   MultiStreamDashboardOverview,
@@ -96,9 +92,8 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [section, setSection] = useState<AppSection>('dashboard');
 
-  const [lockedStreamId, setLockedStreamId] = useState<StreamId | null>(() =>
-    loadLockedStream()
-  );
+  const lockedStreamId: StreamId = 'arts';
+  const effectiveStreamId: StreamId = 'arts';
 
   const [allProgress, setAllProgress] = useState<AllStreamsProgress>(() =>
     loadAllStreamsProgress()
@@ -116,19 +111,12 @@ export default function App() {
     loadBoardTargetPercent()
   );
 
-  const effectiveStreamId: StreamId = lockedStreamId ?? 'arts';
   const [customSlotSubjects, setCustomSlotSubjects] = useState<CustomSlotSubjectsMap>(() =>
     loadCustomSlotSubjects(effectiveStreamId)
   );
   const [pyqSolverScores, setPyqSolverScores] = useState<PyqScoreLogEntry[]>(() =>
     loadPyqSolverScores(effectiveStreamId)
   );
-
-  // Sync stream-specific overrides & solver scores when lockedStreamId switches
-  useEffect(() => {
-    setCustomSlotSubjects(loadCustomSlotSubjects(effectiveStreamId));
-    setPyqSolverScores(loadPyqSolverScores(effectiveStreamId));
-  }, [effectiveStreamId]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -176,33 +164,10 @@ export default function App() {
     setStreakState((prev) => recordStudyActivityToday(prev));
   };
 
-  const handleLockStream = (streamId: StreamId) => {
-    saveLockedStream(streamId);
-    setLockedStreamId(streamId);
-    setSection('dashboard');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleChangeStream = () => {
-    clearLockedStream();
-    setLockedStreamId(null);
-    setSection('dashboard');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleNavigateSection = (nextSection: AppSection) => {
     setSection(nextSection);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
-  if (!lockedStreamId) {
-    return (
-      <>
-        {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
-        <StreamOnboardingScreen onConfirmStream={handleLockStream} />
-      </>
-    );
-  }
 
   const activeStream = STREAMS[lockedStreamId];
   const activeProgress = allProgress[lockedStreamId];
@@ -456,7 +421,6 @@ export default function App() {
               onAdjustPyqCount={handleAdjustPyqCount}
               onCheckInToday={touchStreak}
               onNavigateSection={handleNavigateSection}
-              onChangeStream={handleChangeStream}
             />
           )}
 
@@ -466,6 +430,7 @@ export default function App() {
               streamProgress={activeProgress}
               grammarProgress={grammarProgress}
               streakState={streakState}
+              slot1NightMode={slot1NightMode}
               scores={pyqSolverScores}
               targetPercent={boardTargetPercent}
               streakDays={currentStreakDays}

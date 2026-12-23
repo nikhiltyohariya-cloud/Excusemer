@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
-  ArrowLeftRight,
   BookOpenCheck,
   CalendarDays,
   Check,
@@ -52,7 +50,6 @@ interface MultiStreamDashboardOverviewProps {
   onAdjustPyqCount: (subjectId: string, delta: number) => void;
   onCheckInToday: () => void;
   onNavigateSection: (section: AppSection) => void;
-  onChangeStream: () => void;
 }
 
 function getCountdownToNextExam(stream: StreamDefinition, nowMs: number) {
@@ -90,10 +87,8 @@ export function MultiStreamDashboardOverview({
   onAdjustPyqCount,
   onCheckInToday,
   onNavigateSection,
-  onChangeStream,
 }: MultiStreamDashboardOverviewProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [confirmSwitchStream, setConfirmSwitchStream] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -221,7 +216,7 @@ export function MultiStreamDashboardOverview({
             className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <FileText className="w-4 h-4" />
-            <span>Open {stream.shortName} PYQs &amp; Dec 18 Routine</span>
+            <span>Open {stream.shortName} PYQs &amp; Jan 1 Routine (2/Day)</span>
           </button>
           <button
             type="button"
@@ -229,7 +224,7 @@ export function MultiStreamDashboardOverview({
             className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <CalendarDays className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
-            <span>Dec 18 – Mar 27 Planner</span>
+            <span>Jan 1 – Mar 27 Planner</span>
           </button>
           <button
             type="button"
@@ -429,7 +424,7 @@ export function MultiStreamDashboardOverview({
               <div key={slot.slotIndex} className="p-4 sm:p-5 space-y-3">
                 <div>
                   <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A1222] dark:text-[#E5C158]">
-                    Slot {slot.slotIndex} ({slotWindow}) · {slot.subject}
+                    {slot.slotIndex === 1 ? 'Morning PYQ · Slot 1' : 'Evening PYQ · Slot 2'} ({slotWindow}) · {slot.subject}
                   </div>
                   <h3 className="mt-0.5 text-sm sm:text-base font-semibold text-[#1F080C] dark:text-[#FBF5E9]">
                     {slot.topic}
@@ -494,7 +489,7 @@ export function MultiStreamDashboardOverview({
               {stream.shortName} Board PYQs
             </h3>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              {solvedPapersCount} logged · Top Score, Achievements, Weak-Spot Audit, Dec 18 Daily Routine &amp; Question Bank.
+              {solvedPapersCount} logged · Top Score, Achievements, Weak-Spot Audit, Jan 1 Daily 2-PYQ Routine &amp; Question Bank.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
@@ -513,7 +508,7 @@ export function MultiStreamDashboardOverview({
               3-Phase Board Planner
             </h3>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              {activeStats.percent}% complete · Dec 18 – Mar 27 schedule, Slot 1 AM/PM toggle &amp; A4 PDF plan export.
+              {activeStats.percent}% complete · Jan 1 – Mar 27 schedule, Morning/Evening PYQs &amp; A4 PDF plan export.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
@@ -560,48 +555,13 @@ export function MultiStreamDashboardOverview({
         </button>
       </section>
 
-      {/* 5. Discreet Stream Lock Info & Optional Reset Stream Selection */}
+      {/* 5. Dedicated Arts Board 2027 Rule Strip */}
       <section className="no-print rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/70 dark:bg-[#24060B]/70 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-          Locked Stream:{' '}
+          Active Track:{' '}
           <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{stream.name}</strong> ·
-          Only {stream.shortName} subjects and papers are shown in your workspace.
+          2 PYQs Every Day (Morning + Evening) · Jan 1 – Mar 27, 2027.
         </div>
-
-        {!confirmSwitchStream ? (
-          <button
-            type="button"
-            onClick={() => setConfirmSwitchStream(true)}
-            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/25 text-xs font-semibold text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9] cursor-pointer transition-colors"
-          >
-            <ArrowLeftRight className="w-3.5 h-3.5" />
-            <span>Change Stream</span>
-          </button>
-        ) : (
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-amber-500/50 bg-amber-500/10 text-xs">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" />
-            <span className="text-[#1F080C] dark:text-[#FBF5E9] font-medium">
-              Return to stream selection? (Your {stream.shortName} progress stays saved.)
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmSwitchStream(false);
-                onChangeStream();
-              }}
-              className="px-2.5 py-1 rounded-lg bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306] font-semibold cursor-pointer"
-            >
-              Switch
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmSwitchStream(false)}
-              className="px-2 py-1 text-[#5C3B40] dark:text-[#D5BFA8] hover:underline cursor-pointer"
-            >
-              Cancel
-            </button>
-          </div>
-        )}
       </section>
     </div>
   );

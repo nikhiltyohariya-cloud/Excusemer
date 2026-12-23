@@ -218,7 +218,7 @@ export function StreamPlannerWorkspace({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-5 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
-              CBSE Class 12 · {stream.name} · Dec 18, 2026 – Mar 27, 2027
+              CBSE Class 12 · {stream.name} · Jan 1, 2027 – Mar 27, 2027
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-[#1F080C] dark:text-[#FBF5E9]">
               {countdown.finished
@@ -493,10 +493,10 @@ export function StreamPlannerWorkspace({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
           <div className="space-y-0.5">
             <div className="text-xs font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              Daily Study Windows
+              Daily 2-PYQ Study Windows
             </div>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              Slot 1: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{activeSlot1Time}</strong> · Slot 2:{' '}
+              Morning PYQ (Slot 1): <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{activeSlot1Time}</strong> · Evening PYQ (Slot 2):{' '}
               <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{SLOT_2_TIME}</strong>
             </p>
           </div>
@@ -601,7 +601,7 @@ export function StreamPlannerWorkspace({
         </div>
       </section>
 
-      {/* 4. Daily Schedule Cards (Dec 18, 2026 – Mar 27, 2027) */}
+      {/* 4. Daily Schedule Cards (Jan 1, 2027 – Mar 27, 2027) */}
       <section className="space-y-4">
         {filteredDays.map((day) => {
           const s1Checks = getSlotChecks(progress, day.dayNumber, 1);
@@ -686,7 +686,7 @@ export function StreamPlannerWorkspace({
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7A1222] dark:text-[#E5C158]">
                             <Clock className="w-3.5 h-3.5 shrink-0" />
                             <span>
-                              Slot {slot.slotIndex} ({slotTimeWindow}) · {effectiveSubject}
+                              {slot.slotIndex === 1 ? 'Morning PYQ · Slot 1' : 'Evening PYQ · Slot 2'} ({slotTimeWindow}) · {effectiveSubject}
                             </span>
                           </div>
                           <h3 className="text-sm sm:text-base font-semibold text-[#1F080C] dark:text-[#FBF5E9] leading-snug">

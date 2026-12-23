@@ -110,21 +110,11 @@ export function createEmptyStreamProgress(streamId: StreamId): StreamProgressDat
 export function createDefaultAllStreamsProgress(): AllStreamsProgress {
   return {
     arts: createEmptyStreamProgress('arts'),
-    commerce: createEmptyStreamProgress('commerce'),
-    science: createEmptyStreamProgress('science'),
   };
 }
 
 export function loadLockedStream(): StreamId | null {
-  try {
-    const raw = localStorage.getItem(KEYS.lockedStream);
-    if (raw === 'arts' || raw === 'commerce' || raw === 'science') {
-      return raw;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null;
+  return 'arts';
 }
 
 export function saveLockedStream(streamId: StreamId): void {
@@ -179,7 +169,7 @@ export function loadAllStreamsProgress(): AllStreamsProgress {
     const raw = localStorage.getItem(KEYS.streamProgress);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<AllStreamsProgress>;
-    const ids: StreamId[] = ['arts', 'commerce', 'science'];
+    const ids: StreamId[] = ['arts'];
     const merged: AllStreamsProgress = createDefaultAllStreamsProgress();
     for (const id of ids) {
       const saved = parsed[id];

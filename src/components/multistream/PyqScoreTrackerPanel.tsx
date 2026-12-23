@@ -224,8 +224,8 @@ export function PyqScoreTrackerPanel({
 
     return [
       {
-        id: 'dec18-igniter',
-        title: 'Dec 18 Igniter',
+        id: 'jan1-igniter',
+        title: 'Jan 1 Igniter',
         desc: 'Start any PYQ, MCQ, or Planner slot',
         unlocked: scores.length >= 1 || interactivePracticed >= 1 || plannerChecks >= 1,
         progress:
@@ -367,7 +367,7 @@ export function PyqScoreTrackerPanel({
       actionNudges.push('Complete a timed Focus Shield / 3-Hr PYQ session to build exam stamina');
     }
     if (interactiveSummary && interactiveSummary.plannerCompletedChecks === 0) {
-      actionNudges.push('Check off today’s Dec 18 Board Planner revision & PYQ slot');
+      actionNudges.push('Check off today’s Jan 1 Board Planner revision & Morning/Evening PYQ slot');
     }
 
     // 5. Latest mistake notes
@@ -553,7 +553,7 @@ export function PyqScoreTrackerPanel({
             Auto-Fetched Score, Achievements &amp; Where to Improve
           </p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-            {stream.shortName} Board PYQs &amp; Dec 18 Routine
+            {stream.shortName} Board PYQs &amp; Jan 1 Routine (2/Day)
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
             <span className="font-mono tabular-nums">
@@ -797,7 +797,7 @@ export function PyqScoreTrackerPanel({
                   Strong track — no weak spots flagged
                 </p>
                 <p>
-                  Every chapter &amp; subject you practice meets your {targetPercent}% target. Keep solving from the Dec 18 Routine!
+                  Every chapter &amp; subject you practice meets your {targetPercent}% target. Keep solving your Morning &amp; Evening PYQs from the Jan 1 Routine!
                 </p>
               </div>
             ) : (

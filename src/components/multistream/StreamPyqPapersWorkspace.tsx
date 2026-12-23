@@ -80,6 +80,7 @@ interface StreamPyqPapersWorkspaceProps {
   streamProgress: StreamProgressData;
   grammarProgress: GrammarLabProgressState;
   streakState: MultiStreamStreakState;
+  slot1NightMode?: boolean;
   scores: PyqScoreLogEntry[];
   targetPercent: number;
   streakDays: number;
@@ -96,6 +97,7 @@ export function StreamPyqPapersWorkspace({
   streamProgress,
   grammarProgress,
   streakState,
+  slot1NightMode = false,
   scores,
   targetPercent,
   streakDays,
@@ -424,7 +426,7 @@ export function StreamPyqPapersWorkspace({
         onOpenQuickLog={() => setQuickLogOpen(true)}
       />
 
-      {/* Mode Switcher: Daily PYQ Routine (Starts Dec 18) vs Subject Question Bank */}
+      {/* Mode Switcher: Daily 2-PYQ Routine (Starts Jan 1) vs Subject Question Bank */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
         <button
           type="button"
@@ -436,7 +438,7 @@ export function StreamPyqPapersWorkspace({
           }`}
         >
           <CalendarClock className="w-4 h-4 shrink-0" />
-          <span>1. Daily PYQ Routine (Starts Dec 18 · {queue.length} Papers)</span>
+          <span>1. Daily 2-PYQ Routine (Starts Jan 1 · {queue.length} PYQs)</span>
         </button>
         <button
           type="button"
@@ -457,6 +459,7 @@ export function StreamPyqPapersWorkspace({
           stream={stream}
           scores={scores}
           targetPercent={targetPercent}
+          slot1NightMode={slot1NightMode}
           hideTopTracker
           controlledSubjectId={trackerSubjectId}
           mcqAnswers={store.mcqAnswers}
