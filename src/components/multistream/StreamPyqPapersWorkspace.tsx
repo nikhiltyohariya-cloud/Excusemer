@@ -15,31 +15,35 @@ import {
   XCircle,
 } from 'lucide-react';
 import { StreamDefinition } from '../../data/multiStreamData';
-import {
-  BOARD_PYQ_PAPERS_BY_STREAM,
-  BoardPyqPaper,
-} from '../../data/commerceSciencePapers';
-import { GRAMMAR_RULES } from '../../data/englishGrammarData';
+import { BOARD_PYQ_PAPERS_BY_STREAM, BoardPyqPaper } from '../../data/commerceSciencePapers';
+import { MCQ_1000_BANK } from '../../data/mcq1000';
 import { buildDailyPyqQueue } from '../../data/pyqSolverQueueData';
 import { exportBoardPyqPaperToPdf } from '../../utils/boardPyqPdfExporter';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   BoardPyqProgressStore,
-  computeCurrentStreak,
-  computeStreamStats,
   GrammarLabProgressState,
-  loadStreamTimerSessions,
   MultiStreamStreakState,
   PyqScoreLogEntry,
   StreamProgressData,
 } from '../../utils/multiStreamStorage';
-import { DailyPyqSolverWorkspace } from './DailyPyqSolverWorkspace';
 import {
-  InteractivePyqDiagnosticSummary,
-  PyqScoreTrackerPanel,
-  SubjectDiagnosticStat,
-} from './PyqScoreTrackerPanel';
+  computeUnifiedAutoDiagnostics,
+  UnifiedAutoDiagnostics,
+} from '../../utils/autoDiagnostics';
+import { DailyPyqSolverWorkspace } from './DailyPyqSolverWorkspace';
+import { McqMegaDrillWorkspace } from './McqMegaDrillWorkspace';
+import { PyqScoreTrackerPanel } from './PyqScoreTrackerPanel';
 import { QuickScoreLogModal } from './QuickScoreLogModal';
+
+export type PyqSectionMode = 'routine' | 'mega' | 'bank';
+
+export interface PyqNavigationRequest {
+  mode?: PyqSectionMode;
+  subjectId?: string;
+  chapter?: string;
+  key: number;
+}
 
 interface StreamPyqPapersWorkspaceProps {
   stream: StreamDefinition;
@@ -51,14 +55,14 @@ interface StreamPyqPapersWorkspaceProps {
   scores: PyqScoreLogEntry[];
   targetPercent: number;
   streakDays: number;
+  diagnostics?: UnifiedAutoDiagnostics;
+  navigationRequest?: PyqNavigationRequest | null;
   onUpdatePyqProgress: Dispatch<SetStateAction<BoardPyqProgressStore>>;
   onUpdateTargetPercent: (nextTarget: number) => void;
   onAddScore: (entry: PyqScoreLogEntry) => void;
   onDeleteScore: (scoreId: string) => void;
   onActivity: () => void;
 }
-
-type PyqSectionMode = 'routine' | 'bank';
 
 export function StreamPyqPapersWorkspace({
   stream,
@@ -70,6 +74,8 @@ export function StreamPyqPapersWorkspace({
   scores,
   targetPercent,
   streakDays,
+  diagnostics: externalDiagnostics,
+  navigationRequest,
   onUpdatePyqProgress,
   onUpdateTargetPercent,
   onAddScore,
@@ -83,6 +89,7 @@ export function StreamPyqPapersWorkspace({
 
   const [pyqMode, setPyqMode] = useState<PyqSectionMode>('routine');
   const [trackerSubjectId, setTrackerSubjectId] = useState<string>('all');
+  const [megaChapterFilter, setMegaChapterFilter] = useState<string>('all');
   const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   const [selectedPaperId, setSelectedPaperId] = useState<string>(papers[0].id);
@@ -99,6 +106,7 @@ export function StreamPyqPapersWorkspace({
   // Reset selected paper cleanly when switching streams
   useEffect(() => {
     setTrackerSubjectId('all');
+    setMegaChapterFilter('all');
     setSelectedPaperId(papers[0].id);
     setTypeFilter('all');
     setYearFilter('all');
@@ -108,9 +116,24 @@ export function StreamPyqPapersWorkspace({
     setRevealedIds([]);
   }, [streamId, papers]);
 
+  // Honor deep-link navigation requests from Overview dashboard
+  useEffect(() => {
+    if (!navigationRequest) return;
+    if (navigationRequest.mode) {
+      setPyqMode(navigationRequest.mode);
+    }
+    if (navigationRequest.subjectId) {
+      setTrackerSubjectId(navigationRequest.subjectId);
+      const matchingPaper = papers.find((p) => p.subjectKey === navigationRequest.subjectId);
+      if (matchingPaper) setSelectedPaperId(matchingPaper.id);
+    }
+    setMegaChapterFilter(navigationRequest.chapter ?? 'all');
+  }, [navigationRequest, papers]);
+
   // Keep Question Bank paper synced if the user picks a subject in the top strip
   const handleSelectTrackerSubject = (subjectId: string) => {
     setTrackerSubjectId(subjectId);
+    setMegaChapterFilter('all');
     if (subjectId !== 'all') {
       const matchingPaper = papers.find((p) => p.subjectKey === subjectId);
       if (matchingPaper) {
@@ -119,119 +142,38 @@ export function StreamPyqPapersWorkspace({
     }
   };
 
-  // Auto-fetch unified diagnostics across Question Bank, Interactive Solver, Planner, Focus Timer, Grammar Lab & Streak
-  const interactiveSummary = useMemo<InteractivePyqDiagnosticSummary>(() => {
-    let mcqAttempted = 0;
-    let mcqCorrect = 0;
-    let subjPracticed = 0;
-    const missMap = new Map<string, { chapter: string; subjectName: string; missCount: number }>();
-    const subjectDiagnostics: SubjectDiagnosticStat[] = [];
+  const handlePracticeWeakChapter = (subjectId: string, chapter: string) => {
+    setTrackerSubjectId(subjectId);
+    setMegaChapterFilter(chapter);
+    setPyqMode('mega');
+  };
 
-    for (const subj of stream.subjects) {
-      const p = papers.find((paper) => paper.subjectKey === subj.id);
-      let subjMcqAttempted = 0;
-      let subjMcqCorrect = 0;
-      let subjPracticedCount = 0;
-      let subjTotalCount = 0;
-
-      if (p) {
-        for (const q of p.questions) {
-          if (q.type === 'mcq') {
-            const ans = store.mcqAnswers[q.id];
-            if (ans) {
-              mcqAttempted += 1;
-              subjMcqAttempted += 1;
-              if (ans.isCorrect) {
-                mcqCorrect += 1;
-                subjMcqCorrect += 1;
-              } else {
-                const key = `${p.name}::${q.chapter}`;
-                const prev = missMap.get(key);
-                missMap.set(key, {
-                  chapter: q.chapter,
-                  subjectName: p.name,
-                  missCount: (prev?.missCount ?? 0) + 1,
-                });
-              }
-            }
-          } else {
-            subjTotalCount += 1;
-            if (store.practicedSubjectiveIds.includes(q.id)) {
-              subjPracticed += 1;
-              subjPracticedCount += 1;
-            }
-          }
-        }
-      }
-
-      subjectDiagnostics.push({
-        subjectId: subj.id,
-        subjectName: subj.name,
-        shortName: subj.shortName,
-        code: subj.code,
-        mcqAttempted: subjMcqAttempted,
-        mcqCorrect: subjMcqCorrect,
-        mcqAccuracy:
-          subjMcqAttempted > 0
-            ? Math.round((subjMcqCorrect / subjMcqAttempted) * 1000) / 10
-            : null,
-        subjPracticed: subjPracticedCount,
-        subjTotal: subjTotalCount,
-        plannerPyqCount: streamProgress.pyqCounts[subj.id] ?? 0,
-        plannerTargetPyqs: subj.defaultTargetPyqs,
-      });
-    }
-
-    const plannerStats = computeStreamStats(streamId, streamProgress);
-    const timerSessions = loadStreamTimerSessions(streamId);
-    const timerTotalMinutes = timerSessions.reduce((acc, s) => acc + s.minutes, 0);
-
-    const grammarAnswers = Object.values(grammarProgress.quizAnswers);
-    const grammarQuizAttempted = grammarAnswers.length;
-    const grammarQuizCorrect = grammarAnswers.filter((a) => a.isCorrect).length;
-    const grammarAccuracy =
-      grammarQuizAttempted > 0
-        ? Math.round((grammarQuizCorrect / grammarQuizAttempted) * 1000) / 10
-        : null;
-
-    const currentStreakDays = Math.max(
+  // Auto-fetch unified diagnostics across 1,000+ MCQ Bank, Question Bank, Interactive Solver, Planner, Grammar Lab & Streak
+  const computedDiagnostics = useMemo(
+    () =>
+      externalDiagnostics ??
+      computeUnifiedAutoDiagnostics({
+        stream,
+        streamProgress,
+        grammarProgress,
+        pyqProgress: store,
+        streakState,
+        scores,
+        targetPercent,
+        streakDays,
+      }),
+    [
+      externalDiagnostics,
+      stream,
+      streamProgress,
+      grammarProgress,
+      store,
+      streakState,
+      scores,
+      targetPercent,
       streakDays,
-      computeCurrentStreak(streakState.activeDates)
-    );
-
-    return {
-      totalPracticed: mcqAttempted + subjPracticed,
-      mcqAttempted,
-      mcqCorrect,
-      mcqAccuracy:
-        mcqAttempted > 0 ? Math.round((mcqCorrect / mcqAttempted) * 1000) / 10 : null,
-      weakChapters: Array.from(missMap.values()),
-      subjectDiagnostics,
-      plannerPercent: plannerStats.percent,
-      plannerCompletedChecks: plannerStats.completedChecks,
-      plannerTotalChecks: plannerStats.totalChecks,
-      plannerPyqsTotal: plannerStats.totalPyqs,
-      plannerTargetPyqsTotal: plannerStats.totalTargetPyqs,
-      timerSessionsCount: timerSessions.length,
-      timerTotalMinutes,
-      grammarRulesLearned: grammarProgress.learnedRuleIds.length,
-      grammarRulesTotal: GRAMMAR_RULES.length,
-      grammarQuizAttempted,
-      grammarQuizCorrect,
-      grammarAccuracy,
-      currentStreakDays,
-      bestStreakDays: Math.max(streakState.bestStreak, currentStreakDays),
-    };
-  }, [
-    stream.subjects,
-    streamId,
-    papers,
-    store,
-    streamProgress,
-    grammarProgress,
-    streakState,
-    streakDays,
-  ]);
+    ]
+  );
 
   const activePaper: BoardPyqPaper =
     papers.find((p) => p.id === selectedPaperId) ?? papers[0];
@@ -315,6 +257,15 @@ export function StreamPyqPapersWorkspace({
     onActivity();
   };
 
+  const handleClearMcqAnswers = (questionIds: string[]) => {
+    if (questionIds.length === 0) return;
+    setStore((prev) => {
+      const nextMcqs = { ...prev.mcqAnswers };
+      for (const id of questionIds) delete nextMcqs[id];
+      return { ...prev, mcqAnswers: nextMcqs };
+    });
+  };
+
   const handleTogglePracticedSubjective = (questionId: string) => {
     setStore((prev) => {
       const exists = prev.practicedSubjectiveIds.includes(questionId);
@@ -387,14 +338,15 @@ export function StreamPyqPapersWorkspace({
         selectedSubjectId={trackerSubjectId}
         targetPercent={targetPercent}
         streakDays={streakDays}
-        interactiveSummary={interactiveSummary}
+        diagnostics={computedDiagnostics}
         onSelectSubject={handleSelectTrackerSubject}
+        onPracticeWeakChapter={handlePracticeWeakChapter}
         onUpdateTargetPercent={onUpdateTargetPercent}
         onOpenQuickLog={() => setQuickLogOpen(true)}
       />
 
-      {/* Mode Switcher: Daily 5-Subject PYQ Routine (Starts Dec 25) vs Subject Question Bank */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
+      {/* Mode Switcher: Daily 5-Subject Routine | 1,000+ MCQ Mega Drill | Question Bank */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
         <button
           type="button"
           onClick={() => setPyqMode('routine')}
@@ -405,7 +357,19 @@ export function StreamPyqPapersWorkspace({
           }`}
         >
           <CalendarClock className="w-4 h-4 shrink-0" />
-          <span>1. Daily 5-Subject Routine (Starts Dec 25 · {queue.length} Sets)</span>
+          <span>1. Daily 5-Subject Routine ({queue.length} Sets)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPyqMode('mega')}
+          className={`min-h-[46px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            pyqMode === 'mega'
+              ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+              : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
+          }`}
+        >
+          <Layers className="w-4 h-4 shrink-0" />
+          <span>2. 1,000+ MCQ Mega Drill ({MCQ_1000_BANK.length} Qs)</span>
         </button>
         <button
           type="button"
@@ -416,8 +380,8 @@ export function StreamPyqPapersWorkspace({
               : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
           }`}
         >
-          <Layers className="w-4 h-4 shrink-0" />
-          <span>2. Subject Question Bank &amp; Marking Schemes</span>
+          <BookOpen className="w-4 h-4 shrink-0" />
+          <span>3. Question Bank &amp; Marking Schemes</span>
         </button>
       </div>
 
@@ -440,6 +404,15 @@ export function StreamPyqPapersWorkspace({
           onAddScore={onAddScore}
           onDeleteScore={onDeleteScore}
           onActivity={onActivity}
+        />
+      ) : pyqMode === 'mega' ? (
+        <McqMegaDrillWorkspace
+          mcqAnswers={store.mcqAnswers}
+          controlledSubjectId={trackerSubjectId}
+          controlledChapter={megaChapterFilter}
+          onSelectSubject={handleSelectTrackerSubject}
+          onSelectMcqOption={handleSelectMcqOption}
+          onClearMcqAnswers={handleClearMcqAnswers}
         />
       ) : (
         <div className="space-y-5">

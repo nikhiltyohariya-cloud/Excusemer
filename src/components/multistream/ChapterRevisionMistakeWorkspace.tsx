@@ -24,6 +24,7 @@ import {
 } from '../../data/chapterRevisionData';
 import { BOARD_PYQ_PAPERS_BY_STREAM } from '../../data/commerceSciencePapers';
 import { GRAMMAR_QUIZ_QUESTIONS } from '../../data/grammarLabData';
+import { MCQ_1000_BANK } from '../../data/mcq1000';
 import {
   BoardPyqProgressStore,
   ChapterRevisionProgressStore,
@@ -176,6 +177,29 @@ export function ChapterRevisionMistakeWorkspace({
           retryQuestionId: q.id,
         });
       }
+    }
+
+    // 1b. Missed 1,000+ MCQ Mega Drill Questions
+    for (const mq of MCQ_1000_BANK) {
+      const ans = pyqProgress.mcqAnswers[mq.id];
+      if (!ans || ans.isCorrect) continue;
+      const autoId = `pyq-mcq:${mq.id}`;
+      const pickedLabel = `${String.fromCharCode(65 + ans.selectedIndex)}. ${mq.options[ans.selectedIndex] ?? 'Selected option'}`;
+      const rightLabel = `${String.fromCharCode(65 + mq.correctOptionIndex)}. ${mq.options[mq.correctOptionIndex] ?? ''}`;
+      items.push({
+        autoId,
+        source: 'pyq-mcq',
+        sourceLabel: '1,000 MCQ Miss',
+        subjectId: mq.subjectId,
+        subjectName: mq.subjectName,
+        chapterName: mq.chapter,
+        metaLine: `${mq.subjectName} (${mq.subjectCode}) · #${mq.number} · ${mq.pyqYear} · ${mq.chapter}`,
+        promptOrTitle: mq.prompt,
+        whatWentWrong: `You chose: ${pickedLabel}`,
+        correctFix: `Correct: ${rightLabel} — ${mq.explanation}`,
+        resolved: resolvedAutoSet.has(autoId),
+        retryQuestionId: mq.id,
+      });
     }
 
     // 2. Missed Grammar Lab Quiz Questions

@@ -13,6 +13,8 @@ import { STREAMS, StreamId } from './data/multiStreamData';
 import { REVISION_CHAPTERS } from './data/chapterRevisionData';
 import { BOARD_PYQ_PAPERS_BY_STREAM } from './data/commerceSciencePapers';
 import { GRAMMAR_QUIZ_QUESTIONS } from './data/grammarLabData';
+import { MCQ_1000_BANK } from './data/mcq1000';
+import { computeUnifiedAutoDiagnostics } from './utils/autoDiagnostics';
 import { loadTheme, saveTheme } from './utils/storage';
 import {
   AllStreamsProgress,
@@ -58,7 +60,10 @@ import {
   MultiStreamDashboardOverview,
 } from './components/multistream/MultiStreamDashboardOverview';
 import { StreamPlannerWorkspace } from './components/multistream/StreamPlannerWorkspace';
-import { StreamPyqPapersWorkspace } from './components/multistream/StreamPyqPapersWorkspace';
+import {
+  PyqNavigationRequest,
+  StreamPyqPapersWorkspace,
+} from './components/multistream/StreamPyqPapersWorkspace';
 import { EnglishGrammarLabWorkspace } from './components/multistream/EnglishGrammarLabWorkspace';
 import { StudyGamesWorkspace } from './components/games/StudyGamesWorkspace';
 import { ChapterRevisionMistakeWorkspace } from './components/multistream/ChapterRevisionMistakeWorkspace';
@@ -112,6 +117,7 @@ export default function App() {
   const [logoImgError, setLogoImgError] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [section, setSection] = useState<AppSection>('dashboard');
+  const [pyqNavRequest, setPyqNavRequest] = useState<PyqNavigationRequest | null>(null);
 
   const lockedStreamId: StreamId = 'arts';
   const effectiveStreamId: StreamId = 'arts';
@@ -201,7 +207,16 @@ export default function App() {
     setStreakState((prev) => recordStudyActivityToday(prev));
   };
 
-  const handleNavigateSection = (nextSection: AppSection) => {
+  const handleNavigateSection = (
+    nextSection: AppSection,
+    pyqLink?: { mode?: 'routine' | 'mega' | 'bank'; subjectId?: string; chapter?: string }
+  ) => {
+    if (nextSection === 'papers' && pyqLink) {
+      setPyqNavRequest({
+        ...pyqLink,
+        key: Date.now(),
+      });
+    }
     setSection(nextSection);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -451,6 +466,30 @@ export default function App() {
     handleClearWrongGrammarAnswers([questionId]);
   };
 
+  const unifiedDiagnostics = useMemo(
+    () =>
+      computeUnifiedAutoDiagnostics({
+        stream: activeStream,
+        streamProgress: activeProgress,
+        grammarProgress,
+        pyqProgress,
+        streakState,
+        scores: pyqSolverScores,
+        targetPercent: boardTargetPercent,
+        streakDays: currentStreakDays,
+      }),
+    [
+      activeStream,
+      activeProgress,
+      grammarProgress,
+      pyqProgress,
+      streakState,
+      pyqSolverScores,
+      boardTargetPercent,
+      currentStreakDays,
+    ]
+  );
+
   const { revisedTopicsPercent, openMistakesCount } = useMemo(() => {
     const totalTopics = REVISION_CHAPTERS.reduce((sum, ch) => sum + ch.topics.length, 0);
     const checkedCount = chapterRevisionProgress.checkedTopicIds.length;
@@ -467,6 +506,12 @@ export default function App() {
             openCount += 1;
           }
         }
+      }
+    }
+    for (const mq of MCQ_1000_BANK) {
+      const ans = pyqProgress.mcqAnswers[mq.id];
+      if (ans && !ans.isCorrect && !resolvedAuto.has(`pyq-mcq:${mq.id}`)) {
+        openCount += 1;
       }
     }
     for (const gq of GRAMMAR_QUIZ_QUESTIONS) {
@@ -594,6 +639,8 @@ export default function App() {
               solvedPapersCount={pyqSolverScores.length}
               revisedTopicsPercent={revisedTopicsPercent}
               openMistakesCount={openMistakesCount}
+              targetPercent={boardTargetPercent}
+              autoDiagnostics={unifiedDiagnostics}
               onToggleSlotCheck={handleToggleSlotCheck}
               onAdjustPyqCount={handleAdjustPyqCount}
               onCheckInToday={touchStreak}
@@ -612,6 +659,8 @@ export default function App() {
               scores={pyqSolverScores}
               targetPercent={boardTargetPercent}
               streakDays={currentStreakDays}
+              diagnostics={unifiedDiagnostics}
+              navigationRequest={pyqNavRequest}
               onUpdatePyqProgress={setPyqProgress}
               onUpdateTargetPercent={setBoardTargetPercent}
               onAddScore={handleAddSolverScore}

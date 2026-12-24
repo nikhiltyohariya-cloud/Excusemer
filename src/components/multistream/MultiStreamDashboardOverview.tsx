@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
+  Award,
   BookMarked,
   BookOpenCheck,
   CalendarDays,
   Check,
+  CheckCircle2,
   FileText,
   Flame,
   Gamepad2,
+  Layers,
+  Lock,
   Plus,
   Target,
 } from 'lucide-react';
@@ -33,6 +38,7 @@ import {
   MultiStreamStreakState,
   StreamProgressData,
 } from '../../utils/multiStreamStorage';
+import { UnifiedAutoDiagnostics } from '../../utils/autoDiagnostics';
 
 export type AppSection =
   | 'dashboard'
@@ -51,6 +57,8 @@ interface MultiStreamDashboardOverviewProps {
   solvedPapersCount: number;
   revisedTopicsPercent: number;
   openMistakesCount: number;
+  targetPercent: number;
+  autoDiagnostics: UnifiedAutoDiagnostics;
   onToggleSlotCheck: (
     dayNumber: number,
     slotIndex: 1 | 2,
@@ -58,7 +66,10 @@ interface MultiStreamDashboardOverviewProps {
   ) => void;
   onAdjustPyqCount: (subjectId: string, delta: number) => void;
   onCheckInToday: () => void;
-  onNavigateSection: (section: AppSection) => void;
+  onNavigateSection: (
+    section: AppSection,
+    pyqLink?: { mode?: 'routine' | 'mega' | 'bank'; subjectId?: string; chapter?: string }
+  ) => void;
 }
 
 function getCountdownToNextExam(stream: StreamDefinition, nowMs: number) {
@@ -94,6 +105,8 @@ export function MultiStreamDashboardOverview({
   solvedPapersCount,
   revisedTopicsPercent,
   openMistakesCount,
+  targetPercent,
+  autoDiagnostics,
   onToggleSlotCheck,
   onAdjustPyqCount,
   onCheckInToday,
@@ -247,12 +260,196 @@ export function MultiStreamDashboardOverview({
           </button>
           <button
             type="button"
+            onClick={() => onNavigateSection('papers', { mode: 'mega' })}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#7A1222]/40 dark:border-[#D4AF37]/45 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#7A1222] dark:text-[#E5C158] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Layers className="w-4 h-4" />
+            <span>
+              1,000+ MCQ Mega Drill ({autoDiagnostics.interactiveSummary.megaMcqAttempted}/
+              {autoDiagnostics.interactiveSummary.megaMcqTotal})
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigateSection('games')}
             className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Gamepad2 className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
             <span>2D Study Games</span>
           </button>
+        </div>
+      </section>
+
+      {/* 1B. Auto-Fetched Score, Achievements & Where to Improve Summary */}
+      <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
+              Live Performance Snapshot
+            </p>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              Auto-Fetched Score, Achievements &amp; Where to Improve
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigateSection('papers', { mode: 'mega' })}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Practice 1,000+ MCQs</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateSection('revise')}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Mistake Book ({openMistakesCount})</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Card A: Auto Score & 1,000+ MCQ Progress */}
+          <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 flex flex-col justify-between gap-3">
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5C3B40] dark:text-[#D5BFA8]">
+                Auto-Fetched Score
+              </span>
+              <div className="flex items-baseline gap-2.5">
+                <span className="font-mono tabular-nums text-3xl font-bold text-[#7A1222] dark:text-[#E5C158]">
+                  {autoDiagnostics.scorePercent !== null
+                    ? `${autoDiagnostics.scorePercent}%`
+                    : '—'}
+                </span>
+                <span className="text-xs font-mono text-[#5C3B40] dark:text-[#D5BFA8]">
+                  Target: {targetPercent}%
+                </span>
+              </div>
+              <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+                {autoDiagnostics.scoreSourceLabel}
+              </p>
+            </div>
+
+            <div className="pt-2.5 border-t border-[#E5D8C5] dark:border-[#D4AF37]/15 space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                <span className="text-[#5C3B40] dark:text-[#D5BFA8]">1,000+ MCQ Bank</span>
+                <span className="font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+                  {autoDiagnostics.interactiveSummary.megaMcqAttempted}/
+                  {autoDiagnostics.interactiveSummary.megaMcqTotal}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[#E5D8C5] dark:bg-[#3A0A12] overflow-hidden">
+                <div
+                  className="h-full bg-[#7A1222] dark:bg-[#E5C158] transition-all duration-300"
+                  style={{
+                    width: `${
+                      autoDiagnostics.interactiveSummary.megaMcqTotal > 0
+                        ? Math.min(
+                            100,
+                            Math.round(
+                              (autoDiagnostics.interactiveSummary.megaMcqAttempted /
+                                autoDiagnostics.interactiveSummary.megaMcqTotal) *
+                                100
+                            )
+                          )
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Card B: Auto-Synced Achievements */}
+          <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5C3B40] dark:text-[#D5BFA8] inline-flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+                Achievements
+              </span>
+              <span className="font-mono text-xs font-bold text-[#7A1222] dark:text-[#E5C158]">
+                {autoDiagnostics.unlockedAchievementsCount}/{autoDiagnostics.achievements.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {autoDiagnostics.achievements.slice(0, 6).map((ach) => (
+                <div
+                  key={ach.id}
+                  className={`rounded-lg border px-2 py-1.5 flex items-center gap-1.5 text-[11px] ${
+                    ach.unlocked
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-[#1F080C] dark:text-[#FBF5E9] font-semibold'
+                      : 'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white/60 dark:bg-[#24060B]/60 text-[#5C3B40] dark:text-[#C5AE98] opacity-80'
+                  }`}
+                >
+                  {ach.unlocked ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  ) : (
+                    <Lock className="w-3 h-3 shrink-0" />
+                  )}
+                  <span className="truncate">{ach.title}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Card C: Auto-Detected Where to Improve */}
+          <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-2.5 flex flex-col justify-between">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5C3B40] dark:text-[#D5BFA8] inline-flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+                  Where to Improve
+                </span>
+                <span className="text-[10px] font-mono text-[#5C3B40] dark:text-[#D5BFA8]">
+                  Live Audit
+                </span>
+              </div>
+
+              {autoDiagnostics.improvementInsights.topWeakChapters.length > 0 ? (
+                <div className="space-y-1.5">
+                  {autoDiagnostics.improvementInsights.topWeakChapters.slice(0, 3).map((wc) => (
+                    <button
+                      key={wc.label}
+                      type="button"
+                      onClick={() =>
+                        onNavigateSection('papers', {
+                          mode: 'mega',
+                          subjectId: wc.subjectId,
+                          chapter: wc.hasMegaMatch ? wc.chapter : 'all',
+                        })
+                      }
+                      className="w-full text-left rounded-lg border border-rose-500/35 bg-rose-500/8 hover:bg-rose-500/15 px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors"
+                    >
+                      <span className="truncate font-medium text-[#1F080C] dark:text-[#FBF5E9]">
+                        {wc.label}
+                      </span>
+                      <span className="font-mono text-[10px] font-bold text-rose-700 dark:text-rose-300 shrink-0">
+                        {wc.hits}x · Drill
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8] leading-relaxed">
+                  {autoDiagnostics.improvementInsights.actionNudges[0] ??
+                    'Solve MCQs in the 1,000+ MCQ Mega Drill to surface chapter-level improvement areas automatically.'}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigateSection('papers', { mode: 'mega' })}
+              className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>View Full Diagnostics &amp; Score Chart</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </section>
 
