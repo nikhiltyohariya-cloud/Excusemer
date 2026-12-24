@@ -122,13 +122,12 @@ export function SplitScreenSolverModal({
 
   const bankSetSeed = useMemo(() => {
     if (!item) return 1;
-    const sessionOffset = item.sessionTime === 'evening' ? 37 : 0;
     const extraOffset = activeSlotKey.endsWith('-set2')
       ? 11
       : activeSlotKey.endsWith('-set3')
       ? 23
       : 0;
-    return Math.max(1, item.dayNumber + sessionOffset + extraOffset);
+    return Math.max(1, item.setSeed + extraOffset);
   }, [item, activeSlotKey]);
 
   const paperQuestions = useMemo(() => {
@@ -374,7 +373,7 @@ export function SplitScreenSolverModal({
           <FileText className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158] shrink-0" />
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A1222] dark:text-[#E5C158] truncate">
-              {item.dateShort} ({item.weekday}) · {item.sessionLabel} · {item.subjectName} ({item.subjectCode})
+              {item.dateShort} ({item.weekday}) · {item.sessionLabel} ({item.timeWindow}) · {item.subjectName} ({item.subjectCode})
             </div>
             <h2 className="text-sm sm:text-base font-bold truncate">{activeTitle}</h2>
           </div>
@@ -692,14 +691,14 @@ export function SplitScreenSolverModal({
               </button>
               <button
                 type="button"
-                onClick={() => handleSwitchMode('2-PYQ Timed Drill')}
+                onClick={() => handleSwitchMode('90-Min PYQ Sprint')}
                 className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                  mode === '2-PYQ Timed Drill'
+                  mode === '90-Min PYQ Sprint'
                     ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
                     : 'text-[#5C3B40] dark:text-[#D5BFA8]'
                 }`}
               >
-                2-PYQ Drill (1:30:00)
+                90-Min Sprint (1:30:00)
               </button>
             </div>
 

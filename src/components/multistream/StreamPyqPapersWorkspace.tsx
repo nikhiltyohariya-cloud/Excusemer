@@ -22,7 +22,9 @@ import {
 import { GRAMMAR_RULES } from '../../data/englishGrammarData';
 import { buildDailyPyqQueue } from '../../data/pyqSolverQueueData';
 import { exportBoardPyqPaperToPdf } from '../../utils/boardPyqPdfExporter';
+import type { Dispatch, SetStateAction } from 'react';
 import {
+  BoardPyqProgressStore,
   computeCurrentStreak,
   computeStreamStats,
   GrammarLabProgressState,
@@ -39,51 +41,17 @@ import {
 } from './PyqScoreTrackerPanel';
 import { QuickScoreLogModal } from './QuickScoreLogModal';
 
-const PYQ_STORAGE_KEY = 'vvv_ms_v1_board_pyq_progress';
-
-interface BoardPyqProgressStore {
-  mcqAnswers: Record<string, { selectedIndex: number; isCorrect: boolean }>;
-  practicedSubjectiveIds: string[];
-  notes: Record<string, string>;
-}
-
-function loadPyqProgress(): BoardPyqProgressStore {
-  try {
-    const raw = localStorage.getItem(PYQ_STORAGE_KEY);
-    if (!raw) return { mcqAnswers: {}, practicedSubjectiveIds: [], notes: {} };
-    const parsed = JSON.parse(raw) as Partial<BoardPyqProgressStore>;
-    return {
-      mcqAnswers:
-        parsed.mcqAnswers && typeof parsed.mcqAnswers === 'object'
-          ? parsed.mcqAnswers
-          : {},
-      practicedSubjectiveIds: Array.isArray(parsed.practicedSubjectiveIds)
-        ? parsed.practicedSubjectiveIds.filter((x): x is string => typeof x === 'string')
-        : [],
-      notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
-    };
-  } catch {
-    return { mcqAnswers: {}, practicedSubjectiveIds: [], notes: {} };
-  }
-}
-
-function savePyqProgress(store: BoardPyqProgressStore): void {
-  try {
-    localStorage.setItem(PYQ_STORAGE_KEY, JSON.stringify(store));
-  } catch {
-    // ignore storage errors
-  }
-}
-
 interface StreamPyqPapersWorkspaceProps {
   stream: StreamDefinition;
   streamProgress: StreamProgressData;
   grammarProgress: GrammarLabProgressState;
+  pyqProgress: BoardPyqProgressStore;
   streakState: MultiStreamStreakState;
   slot1NightMode?: boolean;
   scores: PyqScoreLogEntry[];
   targetPercent: number;
   streakDays: number;
+  onUpdatePyqProgress: Dispatch<SetStateAction<BoardPyqProgressStore>>;
   onUpdateTargetPercent: (nextTarget: number) => void;
   onAddScore: (entry: PyqScoreLogEntry) => void;
   onDeleteScore: (scoreId: string) => void;
@@ -96,11 +64,13 @@ export function StreamPyqPapersWorkspace({
   stream,
   streamProgress,
   grammarProgress,
+  pyqProgress,
   streakState,
   slot1NightMode = false,
   scores,
   targetPercent,
   streakDays,
+  onUpdatePyqProgress,
   onUpdateTargetPercent,
   onAddScore,
   onDeleteScore,
@@ -123,11 +93,8 @@ export function StreamPyqPapersWorkspace({
   const [retryMcqIds, setRetryMcqIds] = useState<string[] | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const [store, setStore] = useState<BoardPyqProgressStore>(() => loadPyqProgress());
-
-  useEffect(() => {
-    savePyqProgress(store);
-  }, [store]);
+  const store = pyqProgress;
+  const setStore = onUpdatePyqProgress;
 
   // Reset selected paper cleanly when switching streams
   useEffect(() => {
@@ -426,7 +393,7 @@ export function StreamPyqPapersWorkspace({
         onOpenQuickLog={() => setQuickLogOpen(true)}
       />
 
-      {/* Mode Switcher: Daily 2-PYQ Routine (Starts Jan 1) vs Subject Question Bank */}
+      {/* Mode Switcher: Daily 5-Subject PYQ Routine (Starts Dec 25) vs Subject Question Bank */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
         <button
           type="button"
@@ -438,7 +405,7 @@ export function StreamPyqPapersWorkspace({
           }`}
         >
           <CalendarClock className="w-4 h-4 shrink-0" />
-          <span>1. Daily 2-PYQ Routine (Starts Jan 1 · {queue.length} PYQs)</span>
+          <span>1. Daily 5-Subject Routine (Starts Dec 25 · {queue.length} Sets)</span>
         </button>
         <button
           type="button"

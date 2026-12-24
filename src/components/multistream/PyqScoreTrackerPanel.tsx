@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Clock,
   Edit3,
   Flame,
   LineChart,
@@ -200,8 +199,6 @@ export function PyqScoreTrackerPanel({
 
     const interactivePracticed = interactiveSummary?.totalPracticed ?? 0;
     const plannerChecks = interactiveSummary?.plannerCompletedChecks ?? 0;
-    const timerSessions = interactiveSummary?.timerSessionsCount ?? 0;
-    const timerMins = interactiveSummary?.timerTotalMinutes ?? 0;
     const grammarRules = interactiveSummary?.grammarRulesLearned ?? 0;
     const grammarTotal = interactiveSummary?.grammarRulesTotal ?? 10;
     const grammarAcc = interactiveSummary?.grammarAccuracy ?? null;
@@ -224,8 +221,8 @@ export function PyqScoreTrackerPanel({
 
     return [
       {
-        id: 'jan1-igniter',
-        title: 'Jan 1 Igniter',
+        id: 'dec25-igniter',
+        title: 'Dec 25 Igniter',
         desc: 'Start any PYQ, MCQ, or Planner slot',
         unlocked: scores.length >= 1 || interactivePracticed >= 1 || plannerChecks >= 1,
         progress:
@@ -264,11 +261,11 @@ export function PyqScoreTrackerPanel({
         progress: `${Math.min(15, interactivePracticed)}/15 Qs`,
       },
       {
-        id: 'focus-finisher',
-        title: 'Focus Finisher',
-        desc: 'Complete 1+ Focus Timer session',
-        unlocked: timerSessions >= 1,
-        progress: timerSessions > 0 ? `${timerSessions} (${timerMins}m)` : '0 sessions',
+        id: 'full-paper-starter',
+        title: 'Mock Finisher',
+        desc: 'Solve & log 1+ full Board PYQ paper',
+        unlocked: scores.length >= 1,
+        progress: `${scores.length}/1 logged`,
       },
       {
         id: 'grammar-ace',
@@ -363,11 +360,8 @@ export function PyqScoreTrackerPanel({
         `English Grammar Lab quiz is at ${interactiveSummary.grammarAccuracy}% — review missed drills`
       );
     }
-    if (interactiveSummary && interactiveSummary.timerSessionsCount === 0) {
-      actionNudges.push('Complete a timed Focus Shield / 3-Hr PYQ session to build exam stamina');
-    }
     if (interactiveSummary && interactiveSummary.plannerCompletedChecks === 0) {
-      actionNudges.push('Check off today’s Jan 1 Board Planner revision & Morning/Evening PYQ slot');
+      actionNudges.push('Check off today’s Dec 25 Board Planner revision & daily PYQ set');
     }
 
     // 5. Latest mistake notes
@@ -553,7 +547,7 @@ export function PyqScoreTrackerPanel({
             Auto-Fetched Score, Achievements &amp; Where to Improve
           </p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-            {stream.shortName} Board PYQs &amp; Jan 1 Routine (2/Day)
+            {stream.shortName} Board PYQs &amp; Dec 25 Routine (5/Day)
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
             <span className="font-mono tabular-nums">
@@ -567,14 +561,6 @@ export function PyqScoreTrackerPanel({
               Planner:{' '}
               <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
                 {interactiveSummary?.plannerPercent ?? 0}%
-              </strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums inline-flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
-              Focus:{' '}
-              <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
-                {interactiveSummary?.timerSessionsCount ?? 0} sessions ({interactiveSummary?.timerTotalMinutes ?? 0}m)
               </strong>
             </span>
             <span aria-hidden="true">·</span>
@@ -797,7 +783,7 @@ export function PyqScoreTrackerPanel({
                   Strong track — no weak spots flagged
                 </p>
                 <p>
-                  Every chapter &amp; subject you practice meets your {targetPercent}% target. Keep solving your Morning &amp; Evening PYQs from the Jan 1 Routine!
+                  Every chapter &amp; subject you practice meets your {targetPercent}% target. Keep solving all 5 daily subject PYQs from the Dec 25 Routine!
                 </p>
               </div>
             ) : (

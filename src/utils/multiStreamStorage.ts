@@ -10,6 +10,9 @@ const KEYS = {
   customSlotSubjects: 'vvv_ms_v2_custom_slot_subjects',
   pyqSolverScores: 'vvv_pyq_solver_scores_v1',
   boardTargetPercent: 'vvv_pyq_target_percent_v1',
+  boardPyqProgress: 'vvv_ms_v1_board_pyq_progress',
+  chapterRevision: 'vvv_arts_chapter_revision_v1',
+  mistakeBook: 'vvv_arts_mistake_book_v1',
 } as const;
 
 export interface PyqScoreLogEntry {
@@ -467,3 +470,126 @@ export function saveBoardTargetPercent(target: number): void {
     // ignore storage errors
   }
 }
+
+export interface BoardPyqProgressStore {
+  mcqAnswers: Record<string, { selectedIndex: number; isCorrect: boolean }>;
+  practicedSubjectiveIds: string[];
+  notes: Record<string, string>;
+}
+
+export function loadPyqProgress(): BoardPyqProgressStore {
+  try {
+    const raw = localStorage.getItem(KEYS.boardPyqProgress);
+    if (!raw) return { mcqAnswers: {}, practicedSubjectiveIds: [], notes: {} };
+    const parsed = JSON.parse(raw) as Partial<BoardPyqProgressStore>;
+    return {
+      mcqAnswers:
+        parsed.mcqAnswers && typeof parsed.mcqAnswers === 'object' ? parsed.mcqAnswers : {},
+      practicedSubjectiveIds: Array.isArray(parsed.practicedSubjectiveIds)
+        ? parsed.practicedSubjectiveIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
+    };
+  } catch {
+    return { mcqAnswers: {}, practicedSubjectiveIds: [], notes: {} };
+  }
+}
+
+export function savePyqProgress(store: BoardPyqProgressStore): void {
+  try {
+    localStorage.setItem(KEYS.boardPyqProgress, JSON.stringify(store));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface ChapterRevisionProgressStore {
+  checkedTopicIds: string[];
+  reRevisionChapterIds: string[];
+  chapterNotes: Record<string, string>;
+}
+
+export function loadChapterRevisionProgress(): ChapterRevisionProgressStore {
+  try {
+    const raw = localStorage.getItem(KEYS.chapterRevision);
+    if (!raw) {
+      return { checkedTopicIds: [], reRevisionChapterIds: [], chapterNotes: {} };
+    }
+    const parsed = JSON.parse(raw) as Partial<ChapterRevisionProgressStore>;
+    return {
+      checkedTopicIds: Array.isArray(parsed.checkedTopicIds)
+        ? parsed.checkedTopicIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      reRevisionChapterIds: Array.isArray(parsed.reRevisionChapterIds)
+        ? parsed.reRevisionChapterIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      chapterNotes:
+        parsed.chapterNotes && typeof parsed.chapterNotes === 'object'
+          ? parsed.chapterNotes
+          : {},
+    };
+  } catch {
+    return { checkedTopicIds: [], reRevisionChapterIds: [], chapterNotes: {} };
+  }
+}
+
+export function saveChapterRevisionProgress(store: ChapterRevisionProgressStore): void {
+  try {
+    localStorage.setItem(KEYS.chapterRevision, JSON.stringify(store));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export type MistakeSeverity = 'high' | 'medium' | 'low';
+
+export interface ManualMistakeEntry {
+  id: string;
+  subjectId: string;
+  chapterName: string;
+  mistakeText: string;
+  correctFix: string;
+  severity: MistakeSeverity;
+  tag: string;
+  resolved: boolean;
+  createdAtISO: string;
+}
+
+export interface MistakeBookStore {
+  manualEntries: ManualMistakeEntry[];
+  resolvedAutoIds: string[];
+}
+
+export function loadMistakeBook(): MistakeBookStore {
+  try {
+    const raw = localStorage.getItem(KEYS.mistakeBook);
+    if (!raw) return { manualEntries: [], resolvedAutoIds: [] };
+    const parsed = JSON.parse(raw) as Partial<MistakeBookStore>;
+    return {
+      manualEntries: Array.isArray(parsed.manualEntries)
+        ? parsed.manualEntries.filter(
+            (e): e is ManualMistakeEntry =>
+              e &&
+              typeof e === 'object' &&
+              typeof e.id === 'string' &&
+              typeof e.subjectId === 'string' &&
+              typeof e.mistakeText === 'string'
+          )
+        : [],
+      resolvedAutoIds: Array.isArray(parsed.resolvedAutoIds)
+        ? parsed.resolvedAutoIds.filter((x): x is string => typeof x === 'string')
+        : [],
+    };
+  } catch {
+    return { manualEntries: [], resolvedAutoIds: [] };
+  }
+}
+
+export function saveMistakeBook(store: MistakeBookStore): void {
+  try {
+    localStorage.setItem(KEYS.mistakeBook, JSON.stringify(store));
+  } catch {
+    // ignore storage errors
+  }
+}
+

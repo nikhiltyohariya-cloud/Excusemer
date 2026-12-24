@@ -51,7 +51,7 @@ export interface StreamDefinition {
   days: StreamDaySeed[];
 }
 
-export const TIMETABLE_START_DATE = '2027-01-01';
+export const TIMETABLE_START_DATE = '2026-12-25';
 
 export const SLOT_1_DAY_TIME = '10:00 AM – 12:00 PM';
 export const SLOT_1_NIGHT_TIME = '10:00 PM – 12:00 AM';
@@ -59,7 +59,7 @@ export const SLOT_2_TIME = '3:00 PM – 5:00 PM';
 
 export const SLOT_CHECKLIST_LABELS = [
   'Rapid NCERT / Notes Revision (1 hr)',
-  'Solve 1 PYQ Paper/Set (Morning / Evening)',
+  'Solve Assigned PYQ Set(s) & Marking Scheme',
   'Mistake Analysis & Weak Topic Fix',
 ] as const;
 
@@ -69,12 +69,12 @@ export const PHASE_META: {
   fullLabel: string;
   dateRange: string;
 }[] = [
-  { id: 'all', shortLabel: 'All Days', fullLabel: 'Full Board Timeline', dateRange: 'Jan 1 – Mar 27' },
+  { id: 'all', shortLabel: 'All Days', fullLabel: 'Full Board Timeline', dateRange: 'Dec 25 – Mar 27' },
   {
     id: 1,
     shortLabel: 'Phase 1',
-    fullLabel: 'Phase 1: Pre-Board 2 Sprint & 2-PYQ Daily Prep',
-    dateRange: 'Jan 1 – Jan 4',
+    fullLabel: 'Phase 1: Pre-Board 2 Sprint & 5-Subject Daily PYQs',
+    dateRange: 'Dec 25 – Jan 4',
   },
   {
     id: 2,
@@ -91,8 +91,8 @@ export const PHASE_META: {
 ];
 
 function buildDateInfo(offset: number): { dateISO: string; dateShort: string; weekday: string } {
-  // Jan 1, 2027 = month index 0, day 1 (Friday)
-  const dt = new Date(Date.UTC(2027, 0, 1 + offset));
+  // Dec 25, 2026 = month index 11, day 25 (Friday)
+  const dt = new Date(Date.UTC(2026, 11, 25 + offset));
   const y = dt.getUTCFullYear();
   const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
   const d = String(dt.getUTCDate()).padStart(2, '0');
@@ -132,63 +132,147 @@ function hydrateDays(entries: RawDayEntry[]): StreamDaySeed[] {
 }
 
 // ============================================================================
-// CBSE CLASS 12 ARTS (Jan 1, 2027 – Mar 27, 2027 · 86 Days · 2 PYQs/Day)
-// Strictly ZERO History + Political Science overlap on the same day.
+// CBSE CLASS 12 ARTS (Dec 25, 2026 – Mar 27, 2027 · 93 Days · 5 Subject PYQs/Day)
+// Planner deep-focus slots strictly maintain ZERO History + Political Science overlap.
 // ============================================================================
 const ARTS_PHASE1_AND_2: RawDayEntry[] = [
-  // Phase 1: Jan 1 – Jan 4, 2027 (4 Days)
+  // Phase 1: Dec 25, 2026 – Jan 4, 2027 (11 Days)
   {
-    // Day 1 — Fri Jan 1
+    // Day 1 — Fri Dec 25
     phase: 1,
     slot1: {
       subject: 'History',
-      topic: 'Morning PYQ + Themes 1–12 Full Syllabus Mock & Source Extracts (61-4-1_HISTORY)',
+      topic: 'Themes 1–4 Ancient India + Harappan & Mauryan Source Audit (2385-1_61-1-1_History)',
     },
     slot2: {
       subject: 'Physical Education',
-      topic: 'Evening PYQ + Units 1–10 Fixtures, SAI Tests & Yoga Asanas Sprint',
+      topic: 'Units 1–3 Tournament Fixtures, Knock-Out Byes & Preventive Yoga Asanas',
     },
   },
   {
-    // Day 2 — Sat Jan 2
+    // Day 2 — Sat Dec 26
     phase: 1,
     slot1: {
       subject: 'Political Science',
-      topic: 'Morning PYQ + World & India Politics Full Revision, Cartoons & Maps',
+      topic: 'Part A Units 1–3: Bipolarity, Centres of Power & Contemporary South Asia',
     },
     slot2: {
       subject: 'English Elective',
-      topic: 'Evening PYQ + Kaleidoscope Stories/Poetry, Novel & Applied Grammar',
+      topic: 'Kaleidoscope Short Stories, Poetry Themes & Applied Grammar Drill',
     },
   },
   {
-    // Day 3 — Sun Jan 3
+    // Day 3 — Sun Dec 27
     phase: 1,
     slot1: {
       subject: 'History',
-      topic: 'Morning PYQ + Chronology, Maps & 8-Mark Value-Point Audit (61-5-1_HISTORY)',
+      topic: 'Themes 5–8 Travellers, Bhakti-Sufi & Vijayanagara Architecture (2386-1_61-2-1_History)',
     },
     slot2: {
       subject: 'Geography',
-      topic: 'Evening PYQ + Human & India Geography Core Revision + Map Pinning',
+      topic: 'Human Geography Core: Population, Human Development & Primary Activities',
     },
   },
   {
-    // Day 4 — Mon Jan 4
+    // Day 4 — Mon Dec 28
     phase: 1,
     slot1: {
-      subject: 'Geography',
-      topic: 'Morning PYQ + Pre-Board 2 Final Geography Revision: Maps, Tables & Case Studies',
+      subject: 'Political Science',
+      topic: 'Part A Units 4–7: UN Reforms, Security, Environment & Globalisation Cartoons',
+    },
+    slot2: {
+      subject: 'Physical Education',
+      topic: 'Units 4–6 CWSN Adaptive PE, Sports Nutrition & SAI Khelo India Fitness Tests',
+    },
+  },
+  {
+    // Day 5 — Tue Dec 29
+    phase: 1,
+    slot1: {
+      subject: 'History',
+      topic: 'Themes 9–10 Colonial Countryside, Santhal & 1857 Revolt (61-3-1_History)',
+    },
+    slot2: {
+      subject: 'English Elective',
+      topic: 'Kaleidoscope Non-Fiction, Drama Extracts & Discursive Essay Structure',
+    },
+  },
+  {
+    // Day 6 — Wed Dec 30
+    phase: 1,
+    slot1: {
+      subject: 'Political Science',
+      topic: 'Part B Units 1–4: Nation-Building, One-Party Dominance, Planning & Foreign Policy',
     },
     slot2: {
       subject: 'Geography',
-      topic: 'Evening PYQ + Pre-Board 2 Eve Rapid Geography Drill & Formula Check',
+      topic: 'Secondary, Tertiary & International Trade + World Ports Map Pinning',
+    },
+  },
+  {
+    // Day 7 — Thu Dec 31
+    phase: 1,
+    slot1: {
+      subject: 'History',
+      topic: 'Themes 11–12 Gandhi, Partition & Framing the Constitution (61-4-1_HISTORY)',
+    },
+    slot2: {
+      subject: 'Physical Education',
+      topic: 'Units 7–10 Physiology, Biomechanics, Psychology & Training Cycles',
+    },
+  },
+  {
+    // Day 8 — Fri Jan 1
+    phase: 1,
+    slot1: {
+      subject: 'Political Science',
+      topic: 'Part B Units 5–8: Emergency 1975, Regional Aspirations & Coalition Era',
+    },
+    slot2: {
+      subject: 'English Elective',
+      topic: 'Novel (A Tiger for Malgudi / Financial Expert) & Editing Grammar Sprint',
+    },
+  },
+  {
+    // Day 9 — Sat Jan 2
+    phase: 1,
+    slot1: {
+      subject: 'History',
+      topic: 'Chronology, India Map Sites & 8-Mark Value-Point Audit (61-5-1_HISTORY)',
+    },
+    slot2: {
+      subject: 'Geography',
+      topic: 'India People & Economy: Population, Settlements & Water/Mineral Resources',
+    },
+  },
+  {
+    // Day 10 — Sun Jan 3
+    phase: 1,
+    slot1: {
+      subject: 'History',
+      topic: 'Full Themes 1–12 Rapid Source Passage & Case-Based Revision',
+    },
+    slot2: {
+      subject: 'Physical Education',
+      topic: 'All 10 Units PE Formulas, Biomechanical Levers & Assertion-Reason Sprint',
+    },
+  },
+  {
+    // Day 11 — Mon Jan 4
+    phase: 1,
+    slot1: {
+      subject: 'Geography',
+      topic: 'Pre-Board 2 Final Geography Revision: NCERT Tables, Transport & Case Studies',
+    },
+    slot2: {
+      subject: 'Geography',
+      topic: 'Pre-Board 2 Eve Rapid Geography India & World Map Verification',
     },
   },
 
   // Phase 2: Jan 5 – Jan 13, 2027 (9 Days) — Pre-Board 2 Exam Window
   {
-    // Day 5 — Tue Jan 5
+    // Day 12 — Tue Jan 5
     phase: 2,
     examSubjectToday: 'Geography',
     slot1: {
@@ -198,23 +282,23 @@ const ARTS_PHASE1_AND_2: RawDayEntry[] = [
     },
     slot2: {
       subject: 'History',
-      topic: 'Evening PYQ + Light Post-Exam Revision & History Themes 1–6 Recap',
+      topic: 'Light Post-Exam Revision & History Themes 1–6 Recap (61-1-1 (History))',
     },
   },
   {
-    // Day 6 — Wed Jan 6
+    // Day 13 — Wed Jan 6
     phase: 2,
     slot1: {
       subject: 'History',
-      topic: 'Morning PYQ + Next-Day Paper Prep: History Themes 7–12 & Maps Revision',
+      topic: 'Next-Day Paper Prep: History Themes 7–12 & Maps Revision (61-2-1 (History))',
     },
     slot2: {
       subject: 'History',
-      topic: 'Evening PYQ + Timed History Audit & 8-Mark Value-Point Checklist',
+      topic: 'Timed History Audit & 8-Mark Value-Point Checklist',
     },
   },
   {
-    // Day 7 — Thu Jan 7
+    // Day 14 — Thu Jan 7
     phase: 2,
     examSubjectToday: 'History',
     slot1: {
@@ -224,23 +308,23 @@ const ARTS_PHASE1_AND_2: RawDayEntry[] = [
     },
     slot2: {
       subject: 'Physical Education',
-      topic: 'Evening PYQ + Light Post-Exam Revision & PE Units 1–5 Fixtures Recap',
+      topic: 'Light Post-Exam Revision & PE Units 1–5 Fixtures Recap',
     },
   },
   {
-    // Day 8 — Fri Jan 8
+    // Day 15 — Fri Jan 8
     phase: 2,
     slot1: {
       subject: 'Physical Education',
-      topic: 'Morning PYQ + Next-Day Paper Prep: PE Units 6–10, Tests & Asanas',
+      topic: 'Next-Day Paper Prep: PE Units 6–10, Tests & Asanas',
     },
     slot2: {
       subject: 'Physical Education',
-      topic: 'Evening PYQ + Rapid Physical Education Assertion-Reason Drill',
+      topic: 'Rapid Physical Education Assertion-Reason Drill',
     },
   },
   {
-    // Day 9 — Sat Jan 9
+    // Day 16 — Sat Jan 9
     phase: 2,
     examSubjectToday: 'Physical Education',
     slot1: {
@@ -250,23 +334,23 @@ const ARTS_PHASE1_AND_2: RawDayEntry[] = [
     },
     slot2: {
       subject: 'Political Science',
-      topic: 'Evening PYQ + Light Post-Exam Revision & World Politics (Part A) Recap',
+      topic: 'Light Post-Exam Revision & World Politics (Part A) Recap',
     },
   },
   {
-    // Day 10 — Sun Jan 10
+    // Day 17 — Sun Jan 10
     phase: 2,
     slot1: {
       subject: 'Political Science',
-      topic: 'Morning PYQ + Next-Day Paper Prep: India Politics (Part B), Cartoons & Maps',
+      topic: 'Next-Day Paper Prep: India Politics (Part B), Cartoons & Maps',
     },
     slot2: {
       subject: 'Political Science',
-      topic: 'Evening PYQ + Timed Political Science 6-Mark Outline Review',
+      topic: 'Timed Political Science 6-Mark Outline Review',
     },
   },
   {
-    // Day 11 — Mon Jan 11
+    // Day 18 — Mon Jan 11
     phase: 2,
     examSubjectToday: 'Political Science',
     slot1: {
@@ -276,23 +360,23 @@ const ARTS_PHASE1_AND_2: RawDayEntry[] = [
     },
     slot2: {
       subject: 'English Elective',
-      topic: 'Evening PYQ + Light Post-Exam Revision & Short Stories/Poetry Recap',
+      topic: 'Light Post-Exam Revision & Short Stories/Poetry Recap',
     },
   },
   {
-    // Day 12 — Tue Jan 12
+    // Day 19 — Tue Jan 12
     phase: 2,
     slot1: {
       subject: 'English Elective',
-      topic: 'Morning PYQ + Next-Day Paper Prep: Novel, Essays, Grammar Lab & Formats',
+      topic: 'Next-Day Paper Prep: Novel, Essays, Grammar Lab & Formats',
     },
     slot2: {
       subject: 'English Elective',
-      topic: 'Evening PYQ + Timed English Elective Word-Limit & Unseen Drill',
+      topic: 'Timed English Elective Word-Limit & Unseen Drill',
     },
   },
   {
-    // Day 13 — Wed Jan 13
+    // Day 20 — Wed Jan 13
     phase: 2,
     examSubjectToday: 'English Elective',
     slot1: {
@@ -302,15 +386,15 @@ const ARTS_PHASE1_AND_2: RawDayEntry[] = [
     },
     slot2: {
       subject: 'Geography',
-      topic: 'Evening PYQ + Pre-Board 2 Debrief & Final Board Phase 3 Transition',
+      topic: 'Pre-Board 2 Debrief & Final Board Phase 3 Transition',
     },
   },
 ];
 
-// Build Phase 3 for Arts: Jan 14 (offset 13) through Mar 27 (offset 85) -> 73 days
+// Build Phase 3 for Arts: Jan 14 (offset 20) through Mar 27 (offset 92) -> 73 days
 function buildArtsPhase3(): RawDayEntry[] {
   const entries: RawDayEntry[] = [];
-  const startDate = Date.UTC(2027, 0, 1);
+  const startDate = Date.UTC(2026, 11, 25);
 
   const hisQueuePhase3 = [
     '61-6-1_HISTORY.pdf', // Jan 15
@@ -325,7 +409,7 @@ function buildArtsPhase3(): RawDayEntry[] {
   ];
   let hisIdx = 0;
 
-  for (let offset = 13; offset <= 85; offset += 1) {
+  for (let offset = 20; offset <= 92; offset += 1) {
     const dt = new Date(startDate + offset * 86400000);
     const y = dt.getUTCFullYear();
     const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
@@ -336,89 +420,89 @@ function buildArtsPhase3(): RawDayEntry[] {
     if (dateISO >= '2027-02-15' && dateISO <= '2027-02-17') {
       entries.push({
         phase: 3,
-        slot1: { subject: 'Physical Education', topic: 'Morning PYQ + PE (048) Board Final Revision: All 10 Units & Fixtures' },
-        slot2: { subject: 'Physical Education', topic: 'Evening PYQ + Physical Education Case Studies & Asanas Paper' },
+        slot1: { subject: 'Physical Education', topic: 'PE (048) Board Final Revision: All 10 Units & Fixtures' },
+        slot2: { subject: 'Physical Education', topic: 'Physical Education Case Studies & Asanas Paper' },
       });
       continue;
     }
     if (dateISO === '2027-02-18') {
-      // offset = 48
+      // offset = 55
       entries.push({
         phase: 3,
         examSubjectToday: 'Physical Education',
         slot1: { subject: 'Physical Education', topic: 'CBSE BOARD EXAM (10:30 AM IST): Physical Education (048)', isExamMorning: true },
-        slot2: { subject: 'Geography', topic: 'Evening PYQ + Gap-Day Reset: Geography (029) Book 1 Chapters 1–4' },
+        slot2: { subject: 'Geography', topic: 'Gap-Day Reset: Geography (029) Book 1 Chapters 1–4' },
       });
       continue;
     }
     if (dateISO >= '2027-02-19' && dateISO <= '2027-02-24') {
-      const gapNum = offset - 48;
+      const gapNum = offset - 55;
       entries.push({
         phase: 3,
-        slot1: { subject: 'Geography', topic: `Morning PYQ + Geography (029) Gap-Day ${gapNum}: NCERT Tables & World/India Maps` },
-        slot2: { subject: 'Geography', topic: `Evening PYQ + Geography Timed Paper Simulation (Gap Set ${gapNum})` },
+        slot1: { subject: 'Geography', topic: `Geography (029) Gap-Day ${gapNum}: NCERT Tables & World/India Maps` },
+        slot2: { subject: 'Geography', topic: `Geography Timed Paper Simulation (Gap Set ${gapNum})` },
       });
       continue;
     }
     if (dateISO === '2027-02-25') {
-      // offset = 55
+      // offset = 62
       entries.push({
         phase: 3,
         examSubjectToday: 'Geography',
         slot1: { subject: 'Geography', topic: 'CBSE BOARD EXAM (10:30 AM IST): Geography (029)', isExamMorning: true },
-        slot2: { subject: 'English Elective', topic: 'Evening PYQ + Gap-Day Reset: English Elective (001) Stories & Poetry' },
+        slot2: { subject: 'English Elective', topic: 'Gap-Day Reset: English Elective (001) Stories & Poetry' },
       });
       continue;
     }
     if (dateISO >= '2027-02-26' && dateISO <= '2027-03-04') {
-      const gapNum = offset - 55;
+      const gapNum = offset - 62;
       entries.push({
         phase: 3,
-        slot1: { subject: 'English Elective', topic: `Morning PYQ + English Elective (001) Gap-Day ${gapNum}: Kaleidoscope & Grammar` },
-        slot2: { subject: 'English Elective', topic: `Evening PYQ + English Elective Discursive Writing & Novel Paper (Set ${gapNum})` },
+        slot1: { subject: 'English Elective', topic: `English Elective (001) Gap-Day ${gapNum}: Kaleidoscope & Grammar` },
+        slot2: { subject: 'English Elective', topic: `English Elective Discursive Writing & Novel Paper (Set ${gapNum})` },
       });
       continue;
     }
     if (dateISO === '2027-03-05') {
-      // offset = 63
+      // offset = 70
       entries.push({
         phase: 3,
         examSubjectToday: 'English Elective',
         slot1: { subject: 'English Elective', topic: 'CBSE BOARD EXAM (10:30 AM IST): English Elective (001)', isExamMorning: true },
-        slot2: { subject: 'Political Science', topic: 'Evening PYQ + Gap-Day Reset: Political Science (028) World Politics Overview' },
+        slot2: { subject: 'Political Science', topic: 'Gap-Day Reset: Political Science (028) World Politics Overview' },
       });
       continue;
     }
     if (dateISO >= '2027-03-06' && dateISO <= '2027-03-18') {
-      const gapNum = offset - 63;
+      const gapNum = offset - 70;
       entries.push({
         phase: 3,
-        slot1: { subject: 'Political Science', topic: `Morning PYQ + Political Science (028) Gap-Day ${gapNum}: Part A/B, Cartoons & Maps` },
-        slot2: { subject: 'Political Science', topic: `Evening PYQ + Political Science 6-Mark Value-Point Paper (Gap Set ${gapNum})` },
+        slot1: { subject: 'Political Science', topic: `Political Science (028) Gap-Day ${gapNum}: Part A/B, Cartoons & Maps` },
+        slot2: { subject: 'Political Science', topic: `Political Science 6-Mark Value-Point Paper (Gap Set ${gapNum})` },
       });
       continue;
     }
     if (dateISO === '2027-03-19') {
-      // offset = 77
+      // offset = 84
       entries.push({
         phase: 3,
         examSubjectToday: 'Political Science',
         slot1: { subject: 'Political Science', topic: 'CBSE BOARD EXAM (10:30 AM IST): Political Science (028)', isExamMorning: true },
-        slot2: { subject: 'Political Science', topic: 'Evening PYQ Review + Post-Exam Debrief & Final-Subject Transition Rest' },
+        slot2: { subject: 'Political Science', topic: 'Post-Exam Debrief & Final-Subject Transition Rest' },
       });
       continue;
     }
     if (dateISO >= '2027-03-20' && dateISO <= '2027-03-26') {
-      const gapNum = offset - 77;
+      const gapNum = offset - 84;
       entries.push({
         phase: 3,
-        slot1: { subject: 'History', topic: `Morning PYQ + History (027) Gap-Day ${gapNum}: All 12 Themes, Sources & Map Sites` },
-        slot2: { subject: 'History', topic: `Evening PYQ + History 8-Mark Value-Point Audit & Timeline Drill (Gap Set ${gapNum})` },
+        slot1: { subject: 'History', topic: `History (027) Gap-Day ${gapNum}: All 12 Themes, Sources & Map Sites` },
+        slot2: { subject: 'History', topic: `History 8-Mark Value-Point Audit & Timeline Drill (Gap Set ${gapNum})` },
       });
       continue;
     }
     if (dateISO === '2027-03-27') {
-      // offset = 85
+      // offset = 92
       entries.push({
         phase: 3,
         examSubjectToday: 'History',
@@ -428,11 +512,10 @@ function buildArtsPhase3(): RawDayEntry[] {
       continue;
     }
 
-    // Jan 14 – Feb 14: 2 PYQs/Day alternating History & Political Science strictly on separate days
+    // Jan 14 – Feb 14: alternate History & Political Science deep-focus strictly on separate days
     const dayOfMonth = dt.getUTCDate();
     if (dateISO >= '2027-01-14' && dateISO <= '2027-01-31') {
       if (dayOfMonth % 2 === 1) {
-        // Odd Jan days (15, 17, ..., 31): Morning History PYQ + Evening Geo/PE/English PYQ
         const assignedFile = hisQueuePhase3[hisIdx] ?? `History Board Mock Set ${hisIdx + 10}`;
         hisIdx += 1;
         const secondarySubj =
@@ -443,11 +526,10 @@ function buildArtsPhase3(): RawDayEntry[] {
             : 'English Elective';
         entries.push({
           phase: 3,
-          slot1: { subject: 'History', topic: `Morning History Board PYQ: ${assignedFile.replace(/\.pdf$/i, '')}` },
-          slot2: { subject: secondarySubj, topic: `Evening ${secondarySubj} PYQ Paper & Marking-Scheme Drill` },
+          slot1: { subject: 'History', topic: `History Board PYQ Deep Focus: ${assignedFile.replace(/\.pdf$/i, '')}` },
+          slot2: { subject: secondarySubj, topic: `${secondarySubj} PYQ Paper & Marking-Scheme Drill` },
         });
       } else {
-        // Even Jan days (14, 16, ..., 30): Morning Pol Sci PYQ + Evening Geo/English/PE PYQ
         const evenPairIndex = (dayOfMonth - 14) / 2;
         const secondarySubj =
           evenPairIndex % 3 === 0
@@ -457,26 +539,26 @@ function buildArtsPhase3(): RawDayEntry[] {
             : 'Physical Education';
         entries.push({
           phase: 3,
-          slot1: { subject: 'Political Science', topic: `Morning Political Science Board PYQ Set ${evenPairIndex + 3} (Cartoons & Maps)` },
-          slot2: { subject: secondarySubj, topic: `Evening ${secondarySubj} PYQ Practice & Weak-Spot Fix` },
+          slot1: { subject: 'Political Science', topic: `Political Science Board PYQ Set ${evenPairIndex + 5} (Cartoons & Maps)` },
+          slot2: { subject: secondarySubj, topic: `${secondarySubj} PYQ Practice & Weak-Spot Fix` },
         });
       }
     } else {
-      // Feb 1 – Feb 14: alternate History and Pol Sci on even/odd offsets (never same day)
-      const febCycle = offset - 31;
+      // Feb 1 (offset 38) – Feb 14 (offset 51): alternate History and Pol Sci on even/odd offsets
+      const febCycle = offset - 38;
       const secondaryCycle = ['Physical Education', 'Geography', 'English Elective'];
       const secondarySubj = secondaryCycle[febCycle % 3];
       if (febCycle % 2 === 0) {
         entries.push({
           phase: 3,
-          slot1: { subject: 'History', topic: 'Morning History Board PYQ (Themes, Maps & Sources)' },
-          slot2: { subject: secondarySubj, topic: `Evening ${secondarySubj} Timed PYQ Simulation` },
+          slot1: { subject: 'History', topic: 'History Board PYQ (Themes, Maps & Sources)' },
+          slot2: { subject: secondarySubj, topic: `${secondarySubj} Timed PYQ Simulation` },
         });
       } else {
         entries.push({
           phase: 3,
-          slot1: { subject: 'Political Science', topic: 'Morning Political Science Board PYQ (Cartoons & 6-Markers)' },
-          slot2: { subject: secondarySubj, topic: `Evening ${secondarySubj} Timed PYQ Simulation` },
+          slot1: { subject: 'Political Science', topic: 'Political Science Board PYQ (Cartoons & 6-Markers)' },
+          slot2: { subject: secondarySubj, topic: `${secondarySubj} Timed PYQ Simulation` },
         });
       }
     }
@@ -494,7 +576,7 @@ export const STREAMS: Record<StreamId, StreamDefinition> = {
     shortName: 'Arts',
     tagline: 'Phy. Edu (048) · Geography (029) · English Elec. (001) · Pol. Science (028) · History (027)',
     balanceRule:
-      'Daily 2-PYQ Rule (1 Morning + 1 Evening): History (027) and Political Science (028) are never paired on the same day.',
+      'Dec 25 Daily 5-Subject PYQ Routine (1 PYQ Set/Subject across 5 adjusted time windows); Planner deep-focus keeps History (027) & Political Science (028) in separate focus slots.',
     exams: [
       { id: 'arts-pe', code: '048', dateISO: '2027-02-18', dateLabel: '18 Feb (Thu)', timeLabel: '10:30 AM IST', subject: 'Physical Education', shortSubject: 'Phy. Edu' },
       { id: 'arts-geo', code: '029', dateISO: '2027-02-25', dateLabel: '25 Feb (Thu)', timeLabel: '10:30 AM IST', subject: 'Geography', shortSubject: 'Geography' },

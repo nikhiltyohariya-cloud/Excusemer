@@ -12,19 +12,19 @@ import {
   Search,
   Sparkles,
   Sun,
+  Sunrise,
+  Sunset,
   Trash2,
 } from 'lucide-react';
 import { BOARD_PYQ_PAPERS_BY_STREAM } from '../../data/commerceSciencePapers';
 import {
   PHASE_META,
   PreBoardPhase,
-  SLOT_1_DAY_TIME,
-  SLOT_1_NIGHT_TIME,
-  SLOT_2_TIME,
   StreamDefinition,
 } from '../../data/multiStreamData';
 import {
   buildDailyPyqQueue,
+  DAILY_FIVE_PYQ_WINDOWS,
   DailyPyqQueueItem,
   PyqSessionTime,
 } from '../../data/pyqSolverQueueData';
@@ -57,8 +57,18 @@ interface DailyPyqSolverWorkspaceProps {
 type StatusFilter = 'all' | 'solved' | 'pending';
 type SessionFilter = 'all' | PyqSessionTime;
 
+const DAYS_PAGE_SIZE = 12;
+
 function displayPaperTitle(rawName: string): string {
   return rawName.replace(/\.pdf$/i, '').trim();
+}
+
+function SessionIcon({ sessionTime }: { sessionTime: PyqSessionTime }) {
+  if (sessionTime === 'early') return <Sunrise className="w-3.5 h-3.5" />;
+  if (sessionTime === 'morning') return <Sun className="w-3.5 h-3.5" />;
+  if (sessionTime === 'afternoon') return <Clock className="w-3.5 h-3.5" />;
+  if (sessionTime === 'evening') return <Sunset className="w-3.5 h-3.5" />;
+  return <Moon className="w-3.5 h-3.5" />;
 }
 
 export function DailyPyqSolverWorkspace({
@@ -89,10 +99,11 @@ export function DailyPyqSolverWorkspace({
     setInternalSubjectId(nextId);
     onControlledSelectSubject?.(nextId);
   };
-  const [phaseFilter, setPhaseFilter] = useState<'all' | PreBoardPhase>('all');
+  const [phaseFilter, setPhaseFilter] = useState<'all' | PreBoardPhase>(1);
   const [sessionFilter, setSessionFilter] = useState<SessionFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [visibleDaysLimit, setVisibleDaysLimit] = useState<number>(DAYS_PAGE_SIZE);
   const [expandedExtraDrawers, setExpandedExtraDrawers] = useState<Record<string, boolean>>({});
 
   // Modals
@@ -109,12 +120,18 @@ export function DailyPyqSolverWorkspace({
 
   useEffect(() => {
     setSelectedSubjectId('all');
-    setPhaseFilter('all');
+    setPhaseFilter(1);
     setSessionFilter('all');
     setStatusFilter('all');
     setSearchQuery('');
+    setVisibleDaysLimit(DAYS_PAGE_SIZE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream.id]);
+
+  // Reset pagination when filters change
+  useEffect(() => {
+    setVisibleDaysLimit(DAYS_PAGE_SIZE);
+  }, [selectedSubjectId, phaseFilter, sessionFilter, statusFilter, searchQuery]);
 
   const scoreByQueueId = useMemo(() => {
     const map = new Map<string, PyqScoreLogEntry>();
@@ -141,7 +158,7 @@ export function DailyPyqSolverWorkspace({
       if (statusFilter === 'pending' && isSolved) return false;
 
       if (q) {
-        const hay = `${item.subjectName} ${item.subjectCode} ${item.sessionLabel} ${displayPaperTitle(
+        const hay = `${item.subjectName} ${item.subjectCode} ${item.sessionLabel} ${item.timeWindow} ${displayPaperTitle(
           item.paperCodeOrFilename
         )} ${item.dateShort}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -158,7 +175,7 @@ export function DailyPyqSolverWorkspace({
     scoreByQueueId,
   ]);
 
-  // Group filtered PYQ items by Day so Morning PYQ & Evening PYQ sit side-by-side per date
+  // Group filtered PYQ items by Day (each day has up to 5 subject PYQ sets)
   const groupedDays = useMemo(() => {
     const map = new Map<
       string,
@@ -168,8 +185,7 @@ export function DailyPyqSolverWorkspace({
         weekday: string;
         dayNumber: number;
         phase: PreBoardPhase;
-        morning?: DailyPyqQueueItem;
-        evening?: DailyPyqQueueItem;
+        items: DailyPyqQueueItem[];
       }
     >();
 
@@ -182,37 +198,39 @@ export function DailyPyqSolverWorkspace({
           weekday: item.weekday,
           dayNumber: item.dayNumber,
           phase: item.phase,
+          items: [],
         };
         map.set(item.dateISO, group);
       }
-      if (item.sessionTime === 'morning') {
-        group.morning = item;
-      } else {
-        group.evening = item;
-      }
+      group.items.push(item);
     }
 
     return Array.from(map.values());
   }, [filteredQueue]);
+
+  const visibleGroupedDays = useMemo(
+    () => groupedDays.slice(0, visibleDaysLimit),
+    [groupedDays, visibleDaysLimit]
+  );
 
   const handleSaveScoreAndTouch = (entry: PyqScoreLogEntry) => {
     onAddScore(entry);
     onActivity();
   };
 
-  const morningTimeLabel = slot1NightMode ? SLOT_1_NIGHT_TIME : SLOT_1_DAY_TIME;
-
   const renderSessionCard = (item: DailyPyqQueueItem) => {
     const paperTitle = displayPaperTitle(item.paperCodeOrFilename);
     const logged = scoreByQueueId.get(item.id);
     const extraDrawerOpen = Boolean(expandedExtraDrawers[item.id]);
-    const isMorning = item.sessionTime === 'morning';
+    const displayWindow =
+      item.sessionTime === 'morning' && slot1NightMode && item.nightShiftWindow
+        ? item.nightShiftWindow
+        : item.timeWindow;
 
     const bankPaper =
       streamPapers.find((p) => p.subjectKey === item.subjectId) ?? streamPapers[0];
-    const seedOffset = isMorning ? 0 : 37;
     const setQuestions = bankPaper
-      ? selectQuestionsForSet(bankPaper, Math.max(1, item.dayNumber + seedOffset), 24)
+      ? selectQuestionsForSet(bankPaper, item.setSeed, 24)
       : [];
     const solvedInteractiveCount = setQuestions.filter((q) =>
       q.type === 'mcq'
@@ -223,7 +241,7 @@ export function DailyPyqSolverWorkspace({
     return (
       <div
         key={item.id}
-        className={`rounded-xl border p-4 flex flex-col justify-between gap-3.5 transition-colors ${
+        className={`rounded-xl border p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition-colors ${
           logged
             ? 'border-emerald-500/45 bg-emerald-500/5'
             : solvedInteractiveCount > 0
@@ -231,19 +249,13 @@ export function DailyPyqSolverWorkspace({
             : 'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2]/60 dark:bg-[#160306]/70'
         }`}
       >
-        <div className="space-y-2.5">
-          {/* Morning / Evening Slot Badge + Score */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md font-semibold ${
-                isMorning
-                  ? 'bg-amber-500/15 text-amber-800 dark:text-[#E5C158] border border-amber-500/35'
-                  : 'bg-[#7A1222]/12 text-[#7A1222] dark:bg-[#D4AF37]/15 dark:text-[#FBF5E9] border border-[#7A1222]/30 dark:border-[#D4AF37]/30'
-              }`}
-            >
-              {isMorning ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+        <div className="space-y-2">
+          {/* Adjusted Daily Time Window + Score */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#7A1222] dark:text-[#E5C158]">
+              <SessionIcon sessionTime={item.sessionTime} />
               <span>
-                {item.sessionLabel} · {isMorning ? morningTimeLabel : SLOT_2_TIME}
+                {item.sessionLabel} · {displayWindow}
               </span>
             </span>
 
@@ -257,16 +269,16 @@ export function DailyPyqSolverWorkspace({
 
           {/* Subject & Paper Title */}
           <div>
-            <div className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158]">
-              {item.subjectName} ({item.subjectCode}) · {item.targetMode} · Max /{item.defaultMaxMarks}
+            <div className="text-[11px] font-semibold text-[#5C3B40] dark:text-[#D5BFA8]">
+              {item.subjectName} ({item.subjectCode}) · Max /{item.defaultMaxMarks} · {item.targetMode}
             </div>
-            <h3 className="mt-0.5 font-mono text-sm sm:text-base font-bold text-[#1F080C] dark:text-[#FBF5E9] break-all">
+            <h3 className="mt-0.5 font-mono text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9] break-all">
               {paperTitle}
             </h3>
           </div>
 
           {/* Interactive Solver Readiness */}
-          <div className="rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white dark:bg-[#24060B] px-3 py-1.5 flex items-center justify-between gap-2 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+          <div className="rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-white dark:bg-[#24060B] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-[#5C3B40] dark:text-[#D5BFA8]">
             <div className="min-w-0 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#7A1222] dark:text-[#E5C158]" />
               <span className="truncate font-medium">
@@ -275,7 +287,7 @@ export function DailyPyqSolverWorkspace({
                   : `${setQuestions.length} Curated CBSE Qs`}
               </span>
             </div>
-            <span className="shrink-0 inline-flex items-center gap-1 font-mono">
+            <span className="shrink-0 inline-flex items-center gap-1 font-mono tabular-nums">
               <Clock className="w-3 h-3" />
               {item.defaultDurationMinutes === 180 ? '3:00' : '1:30'}
             </span>
@@ -283,9 +295,9 @@ export function DailyPyqSolverWorkspace({
 
           {/* Logged Mistakes / Weak Chapters Preview */}
           {logged && (logged.weakChapters.length > 0 || logged.mistakesNote) && (
-            <div className="rounded-lg border border-[#EFE5D7] dark:border-[#D4AF37]/20 bg-white dark:bg-[#24060B] px-3 py-1.5 text-[11px] space-y-0.5">
+            <div className="rounded-lg border border-[#EFE5D7] dark:border-[#D4AF37]/20 bg-white dark:bg-[#24060B] px-2.5 py-1.5 text-[11px] space-y-0.5">
               {logged.weakChapters.length > 0 && (
-                <div className="text-[#7A1222] dark:text-[#E5C158] font-semibold">
+                <div className="text-[#7A1222] dark:text-[#E5C158] font-semibold truncate">
                   Weak: {logged.weakChapters.join(' · ')}
                 </div>
               )}
@@ -303,15 +315,18 @@ export function DailyPyqSolverWorkspace({
               type="button"
               onClick={() =>
                 setActiveSolver({
-                  item,
+                  item: {
+                    ...item,
+                    timeWindow: displayWindow,
+                  },
                   slotKey: item.id,
                   title: paperTitle,
                 })
               }
-              className="flex-1 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <Play className="w-3.5 h-3.5" />
-              <span>Solve {isMorning ? 'Morning' : 'Evening'} PYQ</span>
+              <span>Solve PYQ</span>
             </button>
 
             <button
@@ -326,9 +341,9 @@ export function DailyPyqSolverWorkspace({
                 });
                 setQuickLogOpen(true);
               }}
-              className="min-h-[40px] px-3 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] text-xs font-semibold text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9] cursor-pointer"
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B] text-xs font-semibold text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9] cursor-pointer"
             >
-              {logged ? 'Re-Log' : 'Log Score'}
+              {logged ? 'Re-Log' : 'Log'}
             </button>
           </div>
 
@@ -346,7 +361,7 @@ export function DailyPyqSolverWorkspace({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5" />
-                  Extra Sets (Sets 2 &amp; 3 Drawer)
+                  Extra Sets (Sets 2 &amp; 3)
                 </span>
                 {extraDrawerOpen ? (
                   <ChevronUp className="w-3.5 h-3.5" />
@@ -377,7 +392,10 @@ export function DailyPyqSolverWorkspace({
                           type="button"
                           onClick={() =>
                             setActiveSolver({
-                              item,
+                              item: {
+                                ...item,
+                                timeWindow: displayWindow,
+                              },
                               slotKey: ex.slotKey,
                               title: exTitle,
                             })
@@ -385,7 +403,7 @@ export function DailyPyqSolverWorkspace({
                           className="px-2.5 py-1 rounded-lg bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
                         >
                           <Play className="w-3 h-3" />
-                          <span>Solve Set {ex.setNumber}</span>
+                          <span>Set {ex.setNumber}</span>
                         </button>
                       </div>
                     );
@@ -401,7 +419,7 @@ export function DailyPyqSolverWorkspace({
 
   return (
     <div className="space-y-6">
-      {/* 1. Pinned Top Score Tracker Dashboard (hidden when hosted by StreamPyqPapersWorkspace) */}
+      {/* 1. Pinned Top Score Tracker Dashboard */}
       {!hideTopTracker && (
         <PyqScoreTrackerPanel
           stream={stream}
@@ -420,38 +438,46 @@ export function DailyPyqSolverWorkspace({
         />
       )}
 
-      {/* 2. Jan 1 Daily 2-PYQ Routine Controls + Filters */}
+      {/* 2. Dec 25 Daily 5-Subject PYQ Routine Controls + Adjusted Daily Timing Guide */}
       <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              Daily 2-PYQ Routine Starting Jan 1, 2027 ({stream.days.length} Days · {queue.length} Papers)
-            </h2>
-            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              2 PYQs every day from Jan 1 – Mar 27, 2027: <strong>PYQ 1 in Morning</strong> ({morningTimeLabel}) &amp; <strong>PYQ 2 in Evening</strong> ({SLOT_2_TIME}). History &amp; Political Science never clash on the same day.
-            </p>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+                Daily 5-Subject PYQ Routine Starting Dec 25, 2026 ({stream.days.length} Days · {queue.length} Sets)
+              </h2>
+              <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+                Every day includes <strong>1 PYQ set of every Arts subject</strong> spaced across 5 adjusted study windows so History &amp; Political Science stay separated between Morning &amp; Evening.
+              </p>
+            </div>
           </div>
 
-          {/* Morning / Evening Session Filter */}
-          <div className="flex items-center gap-1.5 p-1 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] shrink-0">
-            {(
-              [
-                { id: 'all', label: 'Both (2/Day)' },
-                { id: 'morning', label: 'Morning PYQs' },
-                { id: 'evening', label: 'Evening PYQs' },
-              ] as const
-            ).map((opt) => (
+          {/* 5 Adjusted Daily Study Windows Filter */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setSessionFilter('all')}
+              className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                sessionFilter === 'all'
+                  ? 'border-[#7A1222] dark:border-[#E5C158] bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+                  : 'border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-[#5C3B40] dark:text-[#D5BFA8]'
+              }`}
+            >
+              All 5 Daily Slots
+            </button>
+            {DAILY_FIVE_PYQ_WINDOWS.map((win) => (
               <button
-                key={opt.id}
+                key={win.id}
                 type="button"
-                onClick={() => setSessionFilter(opt.id)}
-                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                  sessionFilter === opt.id
-                    ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
-                    : 'text-[#5C3B40] dark:text-[#D5BFA8]'
+                onClick={() => setSessionFilter(win.id)}
+                className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                  sessionFilter === win.id
+                    ? 'border-[#7A1222] dark:border-[#E5C158] bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+                    : 'border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-[#5C3B40] dark:text-[#D5BFA8]'
                 }`}
               >
-                {opt.label}
+                <SessionIcon sessionTime={win.id} />
+                <span>{win.shortLabel}</span>
               </button>
             ))}
           </div>
@@ -505,13 +531,15 @@ export function DailyPyqSolverWorkspace({
         </div>
       </section>
 
-      {/* 3. Daily 2-PYQ Schedule Cards (Grouped by Date: Morning + Evening) */}
+      {/* 3. Daily 5-Subject PYQ Schedule Cards (Grouped by Date) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
           <span>
             Showing{' '}
-            <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{groupedDays.length}</strong>{' '}
-            days ({filteredQueue.length} PYQ sessions)
+            <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
+              {visibleGroupedDays.length}
+            </strong>{' '}
+            of {groupedDays.length} days ({filteredQueue.length} PYQ sets)
           </span>
         </div>
 
@@ -525,7 +553,7 @@ export function DailyPyqSolverWorkspace({
               type="button"
               onClick={() => {
                 setSelectedSubjectId('all');
-                setPhaseFilter('all');
+                setPhaseFilter(1);
                 setSessionFilter('all');
                 setStatusFilter('all');
                 setSearchQuery('');
@@ -537,10 +565,8 @@ export function DailyPyqSolverWorkspace({
           </div>
         ) : (
           <div className="space-y-4">
-            {groupedDays.map((dayGroup) => {
-              const items = [dayGroup.morning, dayGroup.evening].filter(
-                (x): x is DailyPyqQueueItem => Boolean(x)
-              );
+            {visibleGroupedDays.map((dayGroup) => {
+              const items = dayGroup.items;
               const doneInDay = items.filter((it) => scoreByQueueId.has(it.id)).length;
 
               return (
@@ -555,7 +581,7 @@ export function DailyPyqSolverWorkspace({
                         {dayGroup.dateShort} ({dayGroup.weekday})
                       </span>
                       <span className="text-[#5C3B40] dark:text-[#D5BFA8]">
-                        · Day {dayGroup.dayNumber} · Phase {dayGroup.phase}
+                        · Day {dayGroup.dayNumber} · Phase {dayGroup.phase} · {items.length} Subject{items.length === 1 ? '' : 's'}
                       </span>
                     </div>
 
@@ -572,14 +598,37 @@ export function DailyPyqSolverWorkspace({
 
                   <div
                     className={`p-4 sm:p-5 grid grid-cols-1 ${
-                      items.length > 1 ? 'md:grid-cols-2' : ''
-                    } gap-4`}
+                      items.length >= 3
+                        ? 'md:grid-cols-2 xl:grid-cols-3'
+                        : items.length === 2
+                        ? 'md:grid-cols-2'
+                        : ''
+                    } gap-3.5`}
                   >
                     {items.map((item) => renderSessionCard(item))}
                   </div>
                 </article>
               );
             })}
+
+            {visibleGroupedDays.length < groupedDays.length && (
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleDaysLimit((n) => n + 15)}
+                  className="min-h-[42px] px-5 py-2 rounded-xl border border-[#7A1222] dark:border-[#E5C158] bg-white dark:bg-[#24060B] text-xs font-bold text-[#7A1222] dark:text-[#E5C158] hover:bg-[#FAF7F2] dark:hover:bg-[#3A0A12] cursor-pointer"
+                >
+                  Load Next 15 Days ({groupedDays.length - visibleGroupedDays.length} remaining)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleDaysLimit(groupedDays.length)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 text-xs font-semibold text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9] cursor-pointer"
+                >
+                  Show All {groupedDays.length} Days
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>

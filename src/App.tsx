@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  BookMarked,
   BookOpenCheck,
   CalendarDays,
   FileText,
+  Gamepad2,
   LayoutDashboard,
   Moon,
   Sun,
-  Timer,
 } from 'lucide-react';
 import { STREAMS, StreamId } from './data/multiStreamData';
+import { REVISION_CHAPTERS } from './data/chapterRevisionData';
+import { BOARD_PYQ_PAPERS_BY_STREAM } from './data/commerceSciencePapers';
+import { GRAMMAR_QUIZ_QUESTIONS } from './data/grammarLabData';
 import { loadTheme, saveTheme } from './utils/storage';
 import {
   AllStreamsProgress,
+  BoardPyqProgressStore,
+  ChapterRevisionProgressStore,
   computeCurrentStreak,
   createEmptyStreamProgress,
   CustomSlotSubjectsMap,
@@ -19,19 +25,27 @@ import {
   GrammarLabProgressState,
   loadAllStreamsProgress,
   loadBoardTargetPercent,
+  loadChapterRevisionProgress,
   loadCustomSlotSubjects,
   loadGrammarLabProgress,
+  loadMistakeBook,
   loadMultiStreamStreak,
+  loadPyqProgress,
   loadPyqSolverScores,
   loadSlot1NightMode,
+  ManualMistakeEntry,
+  MistakeBookStore,
   MultiStreamStreakState,
   PyqScoreLogEntry,
   recordStudyActivityToday,
   saveAllStreamsProgress,
   saveBoardTargetPercent,
+  saveChapterRevisionProgress,
   saveCustomSlotSubjects,
   saveGrammarLabProgress,
+  saveMistakeBook,
   saveMultiStreamStreak,
+  savePyqProgress,
   savePyqSolverScores,
   saveSlot1NightMode,
   slotKey,
@@ -45,8 +59,9 @@ import {
 } from './components/multistream/MultiStreamDashboardOverview';
 import { StreamPlannerWorkspace } from './components/multistream/StreamPlannerWorkspace';
 import { StreamPyqPapersWorkspace } from './components/multistream/StreamPyqPapersWorkspace';
-import { StreamFocusTimerWorkspace } from './components/multistream/StreamFocusTimerWorkspace';
 import { EnglishGrammarLabWorkspace } from './components/multistream/EnglishGrammarLabWorkspace';
+import { StudyGamesWorkspace } from './components/games/StudyGamesWorkspace';
+import { ChapterRevisionMistakeWorkspace } from './components/multistream/ChapterRevisionMistakeWorkspace';
 
 const NAV_SECTIONS: {
   id: AppSection;
@@ -57,7 +72,7 @@ const NAV_SECTIONS: {
   {
     id: 'dashboard',
     desktopLabel: 'Overview',
-    mobileLabel: 'Overview',
+    mobileLabel: 'Home',
     icon: LayoutDashboard,
   },
   {
@@ -69,19 +84,25 @@ const NAV_SECTIONS: {
   {
     id: 'planner',
     desktopLabel: 'Board Planner',
-    mobileLabel: 'Planner',
+    mobileLabel: 'Plan',
     icon: CalendarDays,
   },
   {
-    id: 'timer',
-    desktopLabel: 'Focus Timer',
-    mobileLabel: 'Timer',
-    icon: Timer,
+    id: 'revise',
+    desktopLabel: 'Topics & Mistakes',
+    mobileLabel: 'Revise',
+    icon: BookMarked,
+  },
+  {
+    id: 'games',
+    desktopLabel: 'Study Games',
+    mobileLabel: 'Games',
+    icon: Gamepad2,
   },
   {
     id: 'grammar',
     desktopLabel: 'Grammar Lab',
-    mobileLabel: 'Grammar',
+    mobileLabel: 'Gram',
     icon: BookOpenCheck,
   },
 ];
@@ -117,6 +138,10 @@ export default function App() {
   const [pyqSolverScores, setPyqSolverScores] = useState<PyqScoreLogEntry[]>(() =>
     loadPyqSolverScores(effectiveStreamId)
   );
+  const [pyqProgress, setPyqProgress] = useState<BoardPyqProgressStore>(() => loadPyqProgress());
+  const [chapterRevisionProgress, setChapterRevisionProgress] =
+    useState<ChapterRevisionProgressStore>(() => loadChapterRevisionProgress());
+  const [mistakeBook, setMistakeBook] = useState<MistakeBookStore>(() => loadMistakeBook());
 
   useEffect(() => {
     const root = document.documentElement;
@@ -159,6 +184,18 @@ export default function App() {
   useEffect(() => {
     savePyqSolverScores(effectiveStreamId, pyqSolverScores);
   }, [effectiveStreamId, pyqSolverScores]);
+
+  useEffect(() => {
+    savePyqProgress(pyqProgress);
+  }, [pyqProgress]);
+
+  useEffect(() => {
+    saveChapterRevisionProgress(chapterRevisionProgress);
+  }, [chapterRevisionProgress]);
+
+  useEffect(() => {
+    saveMistakeBook(mistakeBook);
+  }, [mistakeBook]);
 
   const touchStreak = () => {
     setStreakState((prev) => recordStudyActivityToday(prev));
@@ -317,6 +354,144 @@ export default function App() {
     setGrammarProgress((prev) => ({ ...prev, quizAnswers: {} }));
   };
 
+  // Chapterwise Topics & Mistake Book Handlers
+  const handleToggleRevisionTopic = (topicId: string) => {
+    let becameChecked = false;
+    setChapterRevisionProgress((prev) => {
+      const exists = prev.checkedTopicIds.includes(topicId);
+      if (!exists) becameChecked = true;
+      return {
+        ...prev,
+        checkedTopicIds: exists
+          ? prev.checkedTopicIds.filter((id) => id !== topicId)
+          : [...prev.checkedTopicIds, topicId],
+      };
+    });
+    if (becameChecked) touchStreak();
+  };
+
+  const handleSetChapterTopicsDone = (topicIds: string[], markDone: boolean) => {
+    setChapterRevisionProgress((prev) => {
+      const set = new Set(prev.checkedTopicIds);
+      for (const id of topicIds) {
+        if (markDone) set.add(id);
+        else set.delete(id);
+      }
+      return { ...prev, checkedTopicIds: Array.from(set) };
+    });
+    if (markDone) touchStreak();
+  };
+
+  const handleToggleReRevisionChapter = (chapterId: string) => {
+    setChapterRevisionProgress((prev) => {
+      const exists = prev.reRevisionChapterIds.includes(chapterId);
+      return {
+        ...prev,
+        reRevisionChapterIds: exists
+          ? prev.reRevisionChapterIds.filter((id) => id !== chapterId)
+          : [...prev.reRevisionChapterIds, chapterId],
+      };
+    });
+  };
+
+  const handleUpdateChapterNote = (chapterId: string, note: string) => {
+    setChapterRevisionProgress((prev) => ({
+      ...prev,
+      chapterNotes: { ...prev.chapterNotes, [chapterId]: note },
+    }));
+  };
+
+  const handleAddManualMistake = (entry: ManualMistakeEntry) => {
+    setMistakeBook((prev) => ({
+      ...prev,
+      manualEntries: [entry, ...prev.manualEntries],
+    }));
+    touchStreak();
+  };
+
+  const handleToggleManualMistakeResolved = (entryId: string) => {
+    setMistakeBook((prev) => ({
+      ...prev,
+      manualEntries: prev.manualEntries.map((m) =>
+        m.id === entryId ? { ...m, resolved: !m.resolved } : m
+      ),
+    }));
+    touchStreak();
+  };
+
+  const handleDeleteManualMistake = (entryId: string) => {
+    setMistakeBook((prev) => ({
+      ...prev,
+      manualEntries: prev.manualEntries.filter((m) => m.id !== entryId),
+    }));
+  };
+
+  const handleToggleAutoMistakeResolved = (autoId: string) => {
+    setMistakeBook((prev) => {
+      const exists = prev.resolvedAutoIds.includes(autoId);
+      return {
+        ...prev,
+        resolvedAutoIds: exists
+          ? prev.resolvedAutoIds.filter((id) => id !== autoId)
+          : [...prev.resolvedAutoIds, autoId],
+      };
+    });
+    touchStreak();
+  };
+
+  const handleClearPyqMcqToRetry = (questionId: string) => {
+    setPyqProgress((prev) => {
+      const nextMcqs = { ...prev.mcqAnswers };
+      delete nextMcqs[questionId];
+      return { ...prev, mcqAnswers: nextMcqs };
+    });
+  };
+
+  const handleClearGrammarQuizToRetry = (questionId: string) => {
+    handleClearWrongGrammarAnswers([questionId]);
+  };
+
+  const { revisedTopicsPercent, openMistakesCount } = useMemo(() => {
+    const totalTopics = REVISION_CHAPTERS.reduce((sum, ch) => sum + ch.topics.length, 0);
+    const checkedCount = chapterRevisionProgress.checkedTopicIds.length;
+    const pct = totalTopics > 0 ? Math.round((checkedCount / totalTopics) * 100) : 0;
+
+    const resolvedAuto = new Set(mistakeBook.resolvedAutoIds);
+    let openCount = mistakeBook.manualEntries.filter((m) => !m.resolved).length;
+    const artsPapers = BOARD_PYQ_PAPERS_BY_STREAM.arts ?? [];
+    for (const p of artsPapers) {
+      for (const q of p.questions) {
+        if (q.type === 'mcq') {
+          const ans = pyqProgress.mcqAnswers[q.id];
+          if (ans && !ans.isCorrect && !resolvedAuto.has(`pyq-mcq:${q.id}`)) {
+            openCount += 1;
+          }
+        }
+      }
+    }
+    for (const gq of GRAMMAR_QUIZ_QUESTIONS) {
+      const ans = grammarProgress.quizAnswers[gq.id];
+      if (ans && !ans.isCorrect && !resolvedAuto.has(`grammar:${gq.id}`)) {
+        openCount += 1;
+      }
+    }
+    for (const log of pyqSolverScores) {
+      if (
+        (log.weakChapters.length > 0 || log.mistakesNote.trim()) &&
+        !resolvedAuto.has(`solver-log:${log.id}`)
+      ) {
+        openCount += 1;
+      }
+    }
+    return { revisedTopicsPercent: pct, openMistakesCount: openCount };
+  }, [
+    chapterRevisionProgress.checkedTopicIds,
+    mistakeBook,
+    pyqProgress.mcqAnswers,
+    grammarProgress.quizAnswers,
+    pyqSolverScores,
+  ]);
+
   return (
     <>
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
@@ -417,6 +592,8 @@ export default function App() {
               grammarProgress={grammarProgress}
               slot1NightMode={slot1NightMode}
               solvedPapersCount={pyqSolverScores.length}
+              revisedTopicsPercent={revisedTopicsPercent}
+              openMistakesCount={openMistakesCount}
               onToggleSlotCheck={handleToggleSlotCheck}
               onAdjustPyqCount={handleAdjustPyqCount}
               onCheckInToday={touchStreak}
@@ -429,11 +606,13 @@ export default function App() {
               stream={activeStream}
               streamProgress={activeProgress}
               grammarProgress={grammarProgress}
+              pyqProgress={pyqProgress}
               streakState={streakState}
               slot1NightMode={slot1NightMode}
               scores={pyqSolverScores}
               targetPercent={boardTargetPercent}
               streakDays={currentStreakDays}
+              onUpdatePyqProgress={setPyqProgress}
               onUpdateTargetPercent={setBoardTargetPercent}
               onAddScore={handleAddSolverScore}
               onDeleteScore={handleDeleteSolverScore}
@@ -456,11 +635,28 @@ export default function App() {
             />
           )}
 
-          {section === 'timer' && (
-            <StreamFocusTimerWorkspace
-              stream={activeStream}
-              onActivity={touchStreak}
+          {section === 'revise' && (
+            <ChapterRevisionMistakeWorkspace
+              revisionProgress={chapterRevisionProgress}
+              mistakeBook={mistakeBook}
+              pyqProgress={pyqProgress}
+              grammarProgress={grammarProgress}
+              pyqScores={pyqSolverScores}
+              onToggleTopic={handleToggleRevisionTopic}
+              onSetChapterTopicsDone={handleSetChapterTopicsDone}
+              onToggleReRevisionChapter={handleToggleReRevisionChapter}
+              onUpdateChapterNote={handleUpdateChapterNote}
+              onAddManualMistake={handleAddManualMistake}
+              onToggleManualMistakeResolved={handleToggleManualMistakeResolved}
+              onDeleteManualMistake={handleDeleteManualMistake}
+              onToggleAutoMistakeResolved={handleToggleAutoMistakeResolved}
+              onClearPyqMcqToRetry={handleClearPyqMcqToRetry}
+              onClearGrammarQuizToRetry={handleClearGrammarQuizToRetry}
             />
+          )}
+
+          {section === 'games' && (
+            <StudyGamesWorkspace onActivity={touchStreak} />
           )}
 
           {section === 'grammar' && (
@@ -481,17 +677,17 @@ export default function App() {
               VENI•VIDI•VICI
             </span>
             <span>
-              CBSE Class 12 {activeStream.shortName} · Board PYQs, Score &amp; Achievements, Planner, Focus Shield &amp; Grammar Lab
+              CBSE Class 12 {activeStream.shortName} · Board PYQs, Chapter Revision, Mistake Book, Study Games, Planner &amp; Grammar Lab
             </span>
           </div>
         </footer>
 
-        {/* Fixed Bottom Mobile Navigation Bar (5 Thumb Targets) */}
+        {/* Fixed Bottom Mobile Navigation Bar (6 Thumb Targets) */}
         <nav
           aria-label="Mobile navigation"
           className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white/95 dark:bg-[#2B060B]/95 backdrop-blur-md pb-safe"
         >
-          <div className="grid grid-cols-5 h-[60px]">
+          <div className="grid grid-cols-6 h-[60px]">
             {NAV_SECTIONS.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.id;
