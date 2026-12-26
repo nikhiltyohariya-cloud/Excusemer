@@ -2,6 +2,7 @@ import { BOARD_PYQ_PAPERS_BY_STREAM } from '../data/commerceSciencePapers';
 import { GRAMMAR_RULES } from '../data/englishGrammarData';
 import { MCQ_1000_BANK } from '../data/mcq1000';
 import { StreamDefinition } from '../data/multiStreamData';
+import { SUBJECTIVE_1000_BANK } from '../data/subjective1000';
 import {
   BoardPyqProgressStore,
   computeCurrentStreak,
@@ -26,6 +27,9 @@ export interface SubjectDiagnosticStat {
   megaTotal: number;
   subjPracticed: number;
   subjTotal: number;
+  subjMegaPracticed: number;
+  subjMegaTotal: number;
+  subjMegaFlagged: number;
   plannerPyqCount: number;
   plannerTargetPyqs: number;
 }
@@ -36,6 +40,7 @@ export interface WeakChapterStat {
   subjectName: string;
   missCount: number;
   hasMegaMatch: boolean;
+  hasMegaSubjMatch?: boolean;
 }
 
 export interface InteractivePyqDiagnosticSummary {
@@ -47,6 +52,9 @@ export interface InteractivePyqDiagnosticSummary {
   megaMcqCorrect: number;
   megaMcqTotal: number;
   megaMcqAccuracy: number | null;
+  megaSubjPracticed: number;
+  megaSubjTotal: number;
+  megaSubjFlagged: number;
   weakChapters: WeakChapterStat[];
   subjectDiagnostics: SubjectDiagnosticStat[];
   plannerPercent: number;
@@ -133,11 +141,16 @@ export function computeUnifiedAutoDiagnostics(params: {
   let megaMcqAttempted = 0;
   let megaMcqCorrect = 0;
   let subjPracticed = 0;
+  let megaSubjPracticed = 0;
+  let megaSubjFlagged = 0;
+
+  const practicedSubjSet = new Set(pyqProgress.practicedSubjectiveIds);
+  const flaggedSubjSet = new Set(pyqProgress.subjectiveNeedsRevisionIds ?? []);
 
   const missMap = new Map<string, WeakChapterStat>();
   const subjectDiagnostics: SubjectDiagnosticStat[] = [];
 
-  // Index mega MCQs by subject for O(1) chapter availability checks
+  // Index mega MCQs and Subjective Qs by subject for O(1) chapter availability checks
   const megaChaptersBySubj = new Map<string, Set<string>>();
   for (const mq of MCQ_1000_BANK) {
     let chSet = megaChaptersBySubj.get(mq.subjectId);
@@ -146,6 +159,15 @@ export function computeUnifiedAutoDiagnostics(params: {
       megaChaptersBySubj.set(mq.subjectId, chSet);
     }
     chSet.add(mq.chapter);
+  }
+  const megaSubjChaptersBySubj = new Map<string, Set<string>>();
+  for (const sq of SUBJECTIVE_1000_BANK) {
+    let chSet = megaSubjChaptersBySubj.get(sq.subjectId);
+    if (!chSet) {
+      chSet = new Set<string>();
+      megaSubjChaptersBySubj.set(sq.subjectId, chSet);
+    }
+    chSet.add(sq.chapter);
   }
 
   for (const subj of stream.subjects) {
@@ -157,6 +179,9 @@ export function computeUnifiedAutoDiagnostics(params: {
     let subjMegaTotal = 0;
     let subjPracticedCount = 0;
     let subjTotalCount = 0;
+    let subjMegaPracticedCount = 0;
+    let subjMegaTotalCount = 0;
+    let subjMegaFlaggedCount = 0;
 
     // 1. Curated Question Bank MCQs & Subjective Qs
     if (p) {
@@ -178,12 +203,15 @@ export function computeUnifiedAutoDiagnostics(params: {
                 subjectName: subj.name,
                 missCount: (prev?.missCount ?? 0) + 1,
                 hasMegaMatch: Boolean(megaChaptersBySubj.get(subj.id)?.has(q.chapter)),
+                hasMegaSubjMatch:
+                  prev?.hasMegaSubjMatch ||
+                  Boolean(megaSubjChaptersBySubj.get(subj.id)?.has(q.chapter)),
               });
             }
           }
         } else {
           subjTotalCount += 1;
-          if (pyqProgress.practicedSubjectiveIds.includes(q.id)) {
+          if (practicedSubjSet.has(q.id)) {
             subjPracticed += 1;
             subjPracticedCount += 1;
           }
@@ -215,8 +243,39 @@ export function computeUnifiedAutoDiagnostics(params: {
             subjectName: subj.name,
             missCount: (prev?.missCount ?? 0) + 1,
             hasMegaMatch: true,
+            hasMegaSubjMatch:
+              prev?.hasMegaSubjMatch ||
+              Boolean(megaSubjChaptersBySubj.get(subj.id)?.has(mq.chapter)),
           });
         }
+      }
+    }
+
+    // 3. 1,000+ Subjective Bank Questions for this subject
+    for (const sq of SUBJECTIVE_1000_BANK) {
+      if (sq.subjectId !== subj.id) continue;
+      subjMegaTotalCount += 1;
+      if (practicedSubjSet.has(sq.id)) {
+        subjPracticed += 1;
+        subjPracticedCount += 1;
+        megaSubjPracticed += 1;
+        subjMegaPracticedCount += 1;
+      }
+      if (flaggedSubjSet.has(sq.id)) {
+        megaSubjFlagged += 1;
+        subjMegaFlaggedCount += 1;
+        const key = `${subj.id}::${sq.chapter}`;
+        const prev = missMap.get(key);
+        missMap.set(key, {
+          chapter: sq.chapter,
+          subjectId: subj.id,
+          subjectName: subj.name,
+          missCount: (prev?.missCount ?? 0) + 1,
+          hasMegaMatch:
+            prev?.hasMegaMatch ||
+            Boolean(megaChaptersBySubj.get(subj.id)?.has(sq.chapter)),
+          hasMegaSubjMatch: true,
+        });
       }
     }
 
@@ -236,6 +295,9 @@ export function computeUnifiedAutoDiagnostics(params: {
       megaTotal: subjMegaTotal,
       subjPracticed: subjPracticedCount,
       subjTotal: subjTotalCount,
+      subjMegaPracticed: subjMegaPracticedCount,
+      subjMegaTotal: subjMegaTotalCount,
+      subjMegaFlagged: subjMegaFlaggedCount,
       plannerPyqCount: streamProgress.pyqCounts[subj.id] ?? 0,
       plannerTargetPyqs: subj.defaultTargetPyqs,
     });
@@ -269,6 +331,9 @@ export function computeUnifiedAutoDiagnostics(params: {
       megaMcqAttempted > 0
         ? Math.round((megaMcqCorrect / megaMcqAttempted) * 1000) / 10
         : null,
+    megaSubjPracticed,
+    megaSubjTotal: SUBJECTIVE_1000_BANK.length,
+    megaSubjFlagged,
     weakChapters: Array.from(missMap.values()),
     subjectDiagnostics,
     plannerPercent: plannerStats.percent,
@@ -439,6 +504,34 @@ export function computeUnifiedAutoDiagnostics(params: {
       unlocked: hasDistinction || isOnTargetPace,
       progress: scorePercent !== null ? `${scorePercent}% avg` : 'Not scored',
     },
+    {
+      id: 'subj-century',
+      title: 'Subj Century',
+      desc: 'Practice 100+ subjective questions',
+      unlocked: megaSubjPracticed >= 100,
+      progress: `${Math.min(100, megaSubjPracticed)}/100 Qs`,
+    },
+    {
+      id: 'writing-pro',
+      title: 'Writing Pro',
+      desc: 'Practice 250+ subjective answers',
+      unlocked: megaSubjPracticed >= 250,
+      progress: `${Math.min(250, megaSubjPracticed)}/250 Qs`,
+    },
+    {
+      id: 'board-essayist',
+      title: 'Board Essayist',
+      desc: 'Cross 500 subjective Qs with schemes',
+      unlocked: megaSubjPracticed >= 500,
+      progress: `${Math.min(500, megaSubjPracticed)}/500 Qs`,
+    },
+    {
+      id: 'thousand-subj-legend',
+      title: '1,000 Subj Legend',
+      desc: 'Complete 1,000+ Arts subjective answers',
+      unlocked: megaSubjPracticed >= 1000,
+      progress: `${Math.min(1000, megaSubjPracticed)}/1,000 Qs`,
+    },
   ];
 
   // Auto-fetched Where to Improve
@@ -503,6 +596,16 @@ export function computeUnifiedAutoDiagnostics(params: {
   if (megaMcqAttempted < 50) {
     actionNudges.push(
       `Solve 20 MCQs per subject in the ${interactiveSummary.megaMcqTotal}-MCQ Mega Drill to calibrate chapter diagnostics`
+    );
+  }
+  if (megaSubjPracticed < 25) {
+    actionNudges.push(
+      `Draft 5 marking-scheme answers per subject in the ${interactiveSummary.megaSubjTotal}-Question Subjective Bank`
+    );
+  }
+  if (megaSubjFlagged > 0) {
+    actionNudges.push(
+      `Re-revise ${megaSubjFlagged} flagged subjective question${megaSubjFlagged === 1 ? '' : 's'} synced in your Mistake Book`
     );
   }
   if (

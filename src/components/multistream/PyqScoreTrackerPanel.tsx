@@ -263,12 +263,13 @@ export function PyqScoreTrackerPanel({
     };
   }, [chartOpen, chartType, chartScores, targetPercent]);
 
+  const combinedBankTotal =
+    interactiveSummary.megaMcqTotal + interactiveSummary.megaSubjTotal;
+  const combinedBankDone =
+    interactiveSummary.megaMcqAttempted + interactiveSummary.megaSubjPracticed;
   const megaSolvedPct =
-    interactiveSummary.megaMcqTotal > 0
-      ? Math.min(
-          100,
-          Math.round((interactiveSummary.megaMcqAttempted / interactiveSummary.megaMcqTotal) * 100)
-        )
+    combinedBankTotal > 0
+      ? Math.min(100, Math.round((combinedBankDone / combinedBankTotal) * 100))
       : 0;
 
   const avgTone =
@@ -303,13 +304,21 @@ export function PyqScoreTrackerPanel({
             Auto-Fetched Score, Achievements &amp; Where to Improve
           </p>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-            {stream.shortName} Board PYQs, {interactiveSummary.megaMcqTotal}-MCQ Bank &amp; Dec 25 Routine
+            {stream.shortName} Board PYQs · {interactiveSummary.megaMcqTotal} MCQs &amp;{' '}
+            {interactiveSummary.megaSubjTotal} Subjective Qs
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
             <span className="font-mono tabular-nums">
-              1,000+ Bank:{' '}
+              MCQ Bank:{' '}
               <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
                 {interactiveSummary.megaMcqAttempted}/{interactiveSummary.megaMcqTotal}
+              </strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              Subjective:{' '}
+              <strong className="text-[#1F080C] dark:text-[#FBF5E9]">
+                {interactiveSummary.megaSubjPracticed}/{interactiveSummary.megaSubjTotal}
               </strong>
             </span>
             <span aria-hidden="true">·</span>
@@ -362,27 +371,37 @@ export function PyqScoreTrackerPanel({
           </div>
         </div>
 
-        {/* KPI 2: 1,000+ MCQ Bank & Papers Progress */}
+        {/* KPI 2: 1,000+ MCQ & Subjective Bank Progress */}
         <div className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] p-4 flex flex-col justify-between gap-2">
           <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5C3B40] dark:text-[#D5BFA8]">
-            1,000+ MCQ Bank Progress
+            2,000+ Mega Bank Progress
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#1F080C] dark:text-[#FBF5E9] leading-none">
-              {interactiveSummary.megaMcqAttempted}
+              {interactiveSummary.megaMcqAttempted + interactiveSummary.megaSubjPracticed}
               <span className="text-sm font-normal text-[#5C3B40] dark:text-[#D5BFA8]">
-                /{interactiveSummary.megaMcqTotal}
+                /{interactiveSummary.megaMcqTotal + interactiveSummary.megaSubjTotal}
               </span>
             </span>
             <span className="font-mono tabular-nums text-xs font-semibold text-[#7A1222] dark:text-[#E5C158]">
               {totalCombinedPyqsDone}/{totalQueueCount} sets
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-[#E5D8C5] dark:bg-[#3A0A12] overflow-hidden">
-            <div
-              className="h-full bg-[#7A1222] dark:bg-[#E5C158] transition-all duration-300"
-              style={{ width: `${megaSolvedPct}%` }}
-            />
+          <div className="space-y-1">
+            <div className="h-1.5 w-full rounded-full bg-[#E5D8C5] dark:bg-[#3A0A12] overflow-hidden">
+              <div
+                className="h-full bg-[#7A1222] dark:bg-[#E5C158] transition-all duration-300"
+                style={{ width: `${megaSolvedPct}%` }}
+              />
+            </div>
+            <div className="text-[10px] font-mono tabular-nums text-[#5C3B40] dark:text-[#D5BFA8] flex items-center justify-between">
+              <span>
+                MCQ {interactiveSummary.megaMcqAttempted}/{interactiveSummary.megaMcqTotal}
+              </span>
+              <span>
+                Subj {interactiveSummary.megaSubjPracticed}/{interactiveSummary.megaSubjTotal}
+              </span>
+            </div>
           </div>
         </div>
 

@@ -68,7 +68,7 @@ interface MultiStreamDashboardOverviewProps {
   onCheckInToday: () => void;
   onNavigateSection: (
     section: AppSection,
-    pyqLink?: { mode?: 'routine' | 'mega' | 'bank'; subjectId?: string; chapter?: string }
+    pyqLink?: { mode?: 'routine' | 'mega' | 'subj' | 'bank'; subjectId?: string; chapter?: string }
   ) => void;
 }
 
@@ -265,8 +265,19 @@ export function MultiStreamDashboardOverview({
           >
             <Layers className="w-4 h-4" />
             <span>
-              1,000+ MCQ Mega Drill ({autoDiagnostics.interactiveSummary.megaMcqAttempted}/
+              1,000+ MCQs ({autoDiagnostics.interactiveSummary.megaMcqAttempted}/
               {autoDiagnostics.interactiveSummary.megaMcqTotal})
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('papers', { mode: 'subj' })}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#7A1222]/40 dark:border-[#D4AF37]/45 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#7A1222] dark:text-[#E5C158] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <FileText className="w-4 h-4" />
+            <span>
+              1,000+ Subjective ({autoDiagnostics.interactiveSummary.megaSubjPracticed}/
+              {autoDiagnostics.interactiveSummary.megaSubjTotal})
             </span>
           </button>
           <button
@@ -299,7 +310,15 @@ export function MultiStreamDashboardOverview({
               className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Practice 1,000+ MCQs</span>
+              <span>1,000+ MCQs</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateSection('papers', { mode: 'subj' })}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#7A1222]/40 dark:border-[#D4AF37]/45 bg-[#FAF7F2] dark:bg-[#160306] text-[#7A1222] dark:text-[#E5C158] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>1,000+ Subjective</span>
             </button>
             <button
               type="button"
@@ -334,32 +353,62 @@ export function MultiStreamDashboardOverview({
               </p>
             </div>
 
-            <div className="pt-2.5 border-t border-[#E5D8C5] dark:border-[#D4AF37]/15 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-mono tabular-nums">
-                <span className="text-[#5C3B40] dark:text-[#D5BFA8]">1,000+ MCQ Bank</span>
-                <span className="font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-                  {autoDiagnostics.interactiveSummary.megaMcqAttempted}/
-                  {autoDiagnostics.interactiveSummary.megaMcqTotal}
-                </span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-[#E5D8C5] dark:bg-[#3A0A12] overflow-hidden">
-                <div
-                  className="h-full bg-[#7A1222] dark:bg-[#E5C158] transition-all duration-300"
-                  style={{
-                    width: `${
-                      autoDiagnostics.interactiveSummary.megaMcqTotal > 0
-                        ? Math.min(
-                            100,
-                            Math.round(
-                              (autoDiagnostics.interactiveSummary.megaMcqAttempted /
-                                autoDiagnostics.interactiveSummary.megaMcqTotal) *
-                                100
+            <div className="pt-2.5 border-t border-[#E5D8C5] dark:border-[#D4AF37]/15 space-y-2">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                  <span className="text-[#5C3B40] dark:text-[#D5BFA8]">1,000+ MCQ Bank</span>
+                  <span className="font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+                    {autoDiagnostics.interactiveSummary.megaMcqAttempted}/
+                    {autoDiagnostics.interactiveSummary.megaMcqTotal}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-[#E5D8C5] dark:bg-[#3A0A12] overflow-hidden">
+                  <div
+                    className="h-full bg-[#7A1222] dark:bg-[#E5C158] transition-all duration-300"
+                    style={{
+                      width: `${
+                        autoDiagnostics.interactiveSummary.megaMcqTotal > 0
+                          ? Math.min(
+                              100,
+                              Math.round(
+                                (autoDiagnostics.interactiveSummary.megaMcqAttempted /
+                                  autoDiagnostics.interactiveSummary.megaMcqTotal) *
+                                  100
+                              )
                             )
-                          )
-                        : 0
-                    }%`,
-                  }}
-                />
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                  <span className="text-[#5C3B40] dark:text-[#D5BFA8]">1,000+ Subjective</span>
+                  <span className="font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+                    {autoDiagnostics.interactiveSummary.megaSubjPracticed}/
+                    {autoDiagnostics.interactiveSummary.megaSubjTotal}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-[#E5D8C5] dark:bg-[#3A0A12] overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 dark:bg-emerald-400 transition-all duration-300"
+                    style={{
+                      width: `${
+                        autoDiagnostics.interactiveSummary.megaSubjTotal > 0
+                          ? Math.min(
+                              100,
+                              Math.round(
+                                (autoDiagnostics.interactiveSummary.megaSubjPracticed /
+                                  autoDiagnostics.interactiveSummary.megaSubjTotal) *
+                                  100
+                              )
+                            )
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
               </div>
             </div>
           </div>

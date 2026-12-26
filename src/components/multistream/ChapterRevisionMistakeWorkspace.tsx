@@ -25,6 +25,7 @@ import {
 import { BOARD_PYQ_PAPERS_BY_STREAM } from '../../data/commerceSciencePapers';
 import { GRAMMAR_QUIZ_QUESTIONS } from '../../data/grammarLabData';
 import { MCQ_1000_BANK } from '../../data/mcq1000';
+import { SUBJECTIVE_1000_BANK } from '../../data/subjective1000';
 import {
   BoardPyqProgressStore,
   ChapterRevisionProgressStore,
@@ -52,16 +53,17 @@ interface ChapterRevisionMistakeWorkspaceProps {
   onToggleAutoMistakeResolved: (autoId: string) => void;
   onClearPyqMcqToRetry: (questionId: string) => void;
   onClearGrammarQuizToRetry: (questionId: string) => void;
+  onClearSubjectiveFlag?: (questionId: string) => void;
 }
 
 type WorkspaceTab = 'chapters' | 'mistakes';
 type ChapterStatusFilter = 'all' | 'pending' | 're-revise' | 'done';
-type MistakeSourceFilter = 'all' | 'manual' | 'pyq-mcq' | 'grammar' | 'solver-log';
+type MistakeSourceFilter = 'all' | 'manual' | 'pyq-mcq' | 'pyq-subj' | 'grammar' | 'solver-log';
 type MistakeStatusFilter = 'active' | 'resolved' | 'all';
 
 interface UnifiedAutoMistakeItem {
   autoId: string;
-  source: 'pyq-mcq' | 'grammar' | 'solver-log';
+  source: 'pyq-mcq' | 'pyq-subj' | 'grammar' | 'solver-log';
   sourceLabel: string;
   subjectId: ArtsSubjectId;
   subjectName: string;
@@ -105,6 +107,7 @@ export function ChapterRevisionMistakeWorkspace({
   onToggleAutoMistakeResolved,
   onClearPyqMcqToRetry,
   onClearGrammarQuizToRetry,
+  onClearSubjectiveFlag,
 }: ChapterRevisionMistakeWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('chapters');
   const [selectedSubject, setSelectedSubject] = useState<'all' | ArtsSubjectId>('all');
@@ -202,6 +205,32 @@ export function ChapterRevisionMistakeWorkspace({
       });
     }
 
+    // 1c. Flagged 1,000+ Subjective Bank Questions
+    const subjFlagSet = new Set(pyqProgress.subjectiveNeedsRevisionIds ?? []);
+    if (subjFlagSet.size > 0) {
+      for (const sq of SUBJECTIVE_1000_BANK) {
+        if (!subjFlagSet.has(sq.id)) continue;
+        const autoId = `pyq-subj:${sq.id}`;
+        const savedDraft = pyqProgress.notes[sq.id]?.trim();
+        items.push({
+          autoId,
+          source: 'pyq-subj',
+          sourceLabel: 'Subjective Flag',
+          subjectId: sq.subjectId,
+          subjectName: sq.subjectName,
+          chapterName: sq.chapter,
+          metaLine: `${sq.subjectName} (${sq.subjectCode}) · #${sq.number} · ${sq.marks}M · ${sq.pyqYear} · ${sq.chapter}`,
+          promptOrTitle: sq.prompt,
+          whatWentWrong: savedDraft
+            ? `Your draft note: ${savedDraft}`
+            : 'Flagged as “Needs Revision” in the 1,000+ Subjective Drill.',
+          correctFix: `Marking Scheme: ${sq.markingPoints.join(' · ')} — ${sq.modelAnswer}`,
+          resolved: resolvedAutoSet.has(autoId),
+          retryQuestionId: sq.id,
+        });
+      }
+    }
+
     // 2. Missed Grammar Lab Quiz Questions
     for (const gq of GRAMMAR_QUIZ_QUESTIONS) {
       const ans = grammarProgress.quizAnswers[gq.id];
@@ -249,7 +278,14 @@ export function ChapterRevisionMistakeWorkspace({
     }
 
     return items;
-  }, [pyqProgress.mcqAnswers, grammarProgress.quizAnswers, pyqScores, resolvedAutoSet]);
+  }, [
+    pyqProgress.mcqAnswers,
+    pyqProgress.subjectiveNeedsRevisionIds,
+    pyqProgress.notes,
+    grammarProgress.quizAnswers,
+    pyqScores,
+    resolvedAutoSet,
+  ]);
 
   // Overall Chapterwise Stats
   const syllabusStats = useMemo(() => {
@@ -1054,6 +1090,7 @@ export function ChapterRevisionMistakeWorkspace({
                   { id: 'all', label: 'All Sources' },
                   { id: 'manual', label: `Manual (${mistakeBook.manualEntries.length})` },
                   { id: 'pyq-mcq', label: 'PYQ MCQs' },
+                  { id: 'pyq-subj', label: 'Subjective Flags' },
                   { id: 'grammar', label: 'Grammar Lab' },
                   { id: 'solver-log', label: 'Paper Logs' },
                 ] as const
@@ -1236,12 +1273,14 @@ export function ChapterRevisionMistakeWorkspace({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {item.retryQuestionId && (
+                      {item.retryQuestionId && (item.source !== 'pyq-subj' || onClearSubjectiveFlag) && (
                         <button
                           type="button"
                           onClick={() => {
                             if (item.source === 'pyq-mcq' && item.retryQuestionId) {
                               onClearPyqMcqToRetry(item.retryQuestionId);
+                            } else if (item.source === 'pyq-subj' && item.retryQuestionId) {
+                              onClearSubjectiveFlag?.(item.retryQuestionId);
                             } else if (item.source === 'grammar' && item.retryQuestionId) {
                               onClearGrammarQuizToRetry(item.retryQuestionId);
                             }
@@ -1249,7 +1288,7 @@ export function ChapterRevisionMistakeWorkspace({
                           className="min-h-[36px] px-3 py-1 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
-                          <span>Reset to Retry</span>
+                          <span>{item.source === 'pyq-subj' ? 'Remove Flag' : 'Reset to Retry'}</span>
                         </button>
                       )}
 

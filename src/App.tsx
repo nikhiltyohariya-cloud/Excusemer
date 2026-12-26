@@ -14,6 +14,7 @@ import { REVISION_CHAPTERS } from './data/chapterRevisionData';
 import { BOARD_PYQ_PAPERS_BY_STREAM } from './data/commerceSciencePapers';
 import { GRAMMAR_QUIZ_QUESTIONS } from './data/grammarLabData';
 import { MCQ_1000_BANK } from './data/mcq1000';
+import { SUBJECTIVE_1000_BANK } from './data/subjective1000';
 import { computeUnifiedAutoDiagnostics } from './utils/autoDiagnostics';
 import { loadTheme, saveTheme } from './utils/storage';
 import {
@@ -209,7 +210,7 @@ export default function App() {
 
   const handleNavigateSection = (
     nextSection: AppSection,
-    pyqLink?: { mode?: 'routine' | 'mega' | 'bank'; subjectId?: string; chapter?: string }
+    pyqLink?: { mode?: 'routine' | 'mega' | 'subj' | 'bank'; subjectId?: string; chapter?: string }
   ) => {
     if (nextSection === 'papers' && pyqLink) {
       setPyqNavRequest({
@@ -466,6 +467,15 @@ export default function App() {
     handleClearWrongGrammarAnswers([questionId]);
   };
 
+  const handleClearSubjectiveFlag = (questionId: string) => {
+    setPyqProgress((prev) => ({
+      ...prev,
+      subjectiveNeedsRevisionIds: (prev.subjectiveNeedsRevisionIds ?? []).filter(
+        (id) => id !== questionId
+      ),
+    }));
+  };
+
   const unifiedDiagnostics = useMemo(
     () =>
       computeUnifiedAutoDiagnostics({
@@ -514,6 +524,14 @@ export default function App() {
         openCount += 1;
       }
     }
+    const subjFlags = new Set(pyqProgress.subjectiveNeedsRevisionIds ?? []);
+    if (subjFlags.size > 0) {
+      for (const sq of SUBJECTIVE_1000_BANK) {
+        if (subjFlags.has(sq.id) && !resolvedAuto.has(`pyq-subj:${sq.id}`)) {
+          openCount += 1;
+        }
+      }
+    }
     for (const gq of GRAMMAR_QUIZ_QUESTIONS) {
       const ans = grammarProgress.quizAnswers[gq.id];
       if (ans && !ans.isCorrect && !resolvedAuto.has(`grammar:${gq.id}`)) {
@@ -533,6 +551,7 @@ export default function App() {
     chapterRevisionProgress.checkedTopicIds,
     mistakeBook,
     pyqProgress.mcqAnswers,
+    pyqProgress.subjectiveNeedsRevisionIds,
     grammarProgress.quizAnswers,
     pyqSolverScores,
   ]);
@@ -701,6 +720,7 @@ export default function App() {
               onToggleAutoMistakeResolved={handleToggleAutoMistakeResolved}
               onClearPyqMcqToRetry={handleClearPyqMcqToRetry}
               onClearGrammarQuizToRetry={handleClearGrammarQuizToRetry}
+              onClearSubjectiveFlag={handleClearSubjectiveFlag}
             />
           )}
 

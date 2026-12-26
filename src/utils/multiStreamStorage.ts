@@ -474,13 +474,21 @@ export function saveBoardTargetPercent(target: number): void {
 export interface BoardPyqProgressStore {
   mcqAnswers: Record<string, { selectedIndex: number; isCorrect: boolean }>;
   practicedSubjectiveIds: string[];
+  subjectiveNeedsRevisionIds?: string[];
   notes: Record<string, string>;
 }
 
 export function loadPyqProgress(): BoardPyqProgressStore {
   try {
     const raw = localStorage.getItem(KEYS.boardPyqProgress);
-    if (!raw) return { mcqAnswers: {}, practicedSubjectiveIds: [], notes: {} };
+    if (!raw) {
+      return {
+        mcqAnswers: {},
+        practicedSubjectiveIds: [],
+        subjectiveNeedsRevisionIds: [],
+        notes: {},
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<BoardPyqProgressStore>;
     return {
       mcqAnswers:
@@ -488,10 +496,18 @@ export function loadPyqProgress(): BoardPyqProgressStore {
       practicedSubjectiveIds: Array.isArray(parsed.practicedSubjectiveIds)
         ? parsed.practicedSubjectiveIds.filter((x): x is string => typeof x === 'string')
         : [],
+      subjectiveNeedsRevisionIds: Array.isArray(parsed.subjectiveNeedsRevisionIds)
+        ? parsed.subjectiveNeedsRevisionIds.filter((x): x is string => typeof x === 'string')
+        : [],
       notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
     };
   } catch {
-    return { mcqAnswers: {}, practicedSubjectiveIds: [], notes: {} };
+    return {
+      mcqAnswers: {},
+      practicedSubjectiveIds: [],
+      subjectiveNeedsRevisionIds: [],
+      notes: {},
+    };
   }
 }
 

@@ -17,6 +17,7 @@ import {
 import { StreamDefinition } from '../../data/multiStreamData';
 import { BOARD_PYQ_PAPERS_BY_STREAM, BoardPyqPaper } from '../../data/commerceSciencePapers';
 import { MCQ_1000_BANK } from '../../data/mcq1000';
+import { SUBJECTIVE_1000_BANK } from '../../data/subjective1000';
 import { buildDailyPyqQueue } from '../../data/pyqSolverQueueData';
 import { exportBoardPyqPaperToPdf } from '../../utils/boardPyqPdfExporter';
 import type { Dispatch, SetStateAction } from 'react';
@@ -35,8 +36,9 @@ import { DailyPyqSolverWorkspace } from './DailyPyqSolverWorkspace';
 import { McqMegaDrillWorkspace } from './McqMegaDrillWorkspace';
 import { PyqScoreTrackerPanel } from './PyqScoreTrackerPanel';
 import { QuickScoreLogModal } from './QuickScoreLogModal';
+import { SubjectiveMegaDrillWorkspace } from './SubjectiveMegaDrillWorkspace';
 
-export type PyqSectionMode = 'routine' | 'mega' | 'bank';
+export type PyqSectionMode = 'routine' | 'mega' | 'subj' | 'bank';
 
 export interface PyqNavigationRequest {
   mode?: PyqSectionMode;
@@ -279,6 +281,37 @@ export function StreamPyqPapersWorkspace({
     onActivity();
   };
 
+  const handleToggleNeedsRevisionSubjective = (questionId: string) => {
+    setStore((prev) => {
+      const current = prev.subjectiveNeedsRevisionIds ?? [];
+      const exists = current.includes(questionId);
+      return {
+        ...prev,
+        subjectiveNeedsRevisionIds: exists
+          ? current.filter((id) => id !== questionId)
+          : [...current, questionId],
+      };
+    });
+    onActivity();
+  };
+
+  const handleClearSubjectiveScope = (questionIds: string[]) => {
+    if (questionIds.length === 0) return;
+    const drop = new Set(questionIds);
+    setStore((prev) => {
+      const nextNotes = { ...prev.notes };
+      for (const id of drop) delete nextNotes[id];
+      return {
+        ...prev,
+        practicedSubjectiveIds: prev.practicedSubjectiveIds.filter((id) => !drop.has(id)),
+        subjectiveNeedsRevisionIds: (prev.subjectiveNeedsRevisionIds ?? []).filter(
+          (id) => !drop.has(id)
+        ),
+        notes: nextNotes,
+      };
+    });
+  };
+
   const handleUpdateNote = (questionId: string, text: string) => {
     setStore((prev) => ({
       ...prev,
@@ -320,6 +353,9 @@ export function StreamPyqPapersWorkspace({
       return {
         mcqAnswers: nextMcqs,
         practicedSubjectiveIds: prev.practicedSubjectiveIds.filter((id) => !qIds.has(id)),
+        subjectiveNeedsRevisionIds: (prev.subjectiveNeedsRevisionIds ?? []).filter(
+          (id) => !qIds.has(id)
+        ),
         notes: nextNotes,
       };
     });
@@ -345,43 +381,55 @@ export function StreamPyqPapersWorkspace({
         onOpenQuickLog={() => setQuickLogOpen(true)}
       />
 
-      {/* Mode Switcher: Daily 5-Subject Routine | 1,000+ MCQ Mega Drill | Question Bank */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
+      {/* Mode Switcher: Daily Routine | 1,000+ MCQ | 1,000+ Subjective | Question Bank */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
         <button
           type="button"
           onClick={() => setPyqMode('routine')}
-          className={`min-h-[46px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
             pyqMode === 'routine'
               ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
               : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
           }`}
         >
           <CalendarClock className="w-4 h-4 shrink-0" />
-          <span>1. Daily 5-Subject Routine ({queue.length} Sets)</span>
+          <span>1. Daily Routine ({queue.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setPyqMode('mega')}
-          className={`min-h-[46px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
             pyqMode === 'mega'
               ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
               : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
           }`}
         >
           <Layers className="w-4 h-4 shrink-0" />
-          <span>2. 1,000+ MCQ Mega Drill ({MCQ_1000_BANK.length} Qs)</span>
+          <span>2. 1,000+ MCQs ({MCQ_1000_BANK.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPyqMode('subj')}
+          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            pyqMode === 'subj'
+              ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+              : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
+          }`}
+        >
+          <FileText className="w-4 h-4 shrink-0" />
+          <span>3. 1,000+ Subjective ({SUBJECTIVE_1000_BANK.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setPyqMode('bank')}
-          className={`min-h-[46px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
             pyqMode === 'bank'
               ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
               : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
           }`}
         >
           <BookOpen className="w-4 h-4 shrink-0" />
-          <span>3. Question Bank &amp; Marking Schemes</span>
+          <span>4. Question Bank &amp; PDFs</span>
         </button>
       </div>
 
@@ -413,6 +461,19 @@ export function StreamPyqPapersWorkspace({
           onSelectSubject={handleSelectTrackerSubject}
           onSelectMcqOption={handleSelectMcqOption}
           onClearMcqAnswers={handleClearMcqAnswers}
+        />
+      ) : pyqMode === 'subj' ? (
+        <SubjectiveMegaDrillWorkspace
+          practicedSubjectiveIds={store.practicedSubjectiveIds}
+          needsRevisionIds={store.subjectiveNeedsRevisionIds ?? []}
+          notes={store.notes}
+          controlledSubjectId={trackerSubjectId}
+          controlledChapter={megaChapterFilter}
+          onSelectSubject={handleSelectTrackerSubject}
+          onTogglePracticed={handleTogglePracticedSubjective}
+          onToggleNeedsRevision={handleToggleNeedsRevisionSubjective}
+          onUpdateNote={handleUpdateNote}
+          onClearScope={handleClearSubjectiveScope}
         />
       ) : (
         <div className="space-y-5">
