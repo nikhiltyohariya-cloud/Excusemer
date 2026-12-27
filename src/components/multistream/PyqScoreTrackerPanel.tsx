@@ -567,7 +567,7 @@ export function PyqScoreTrackerPanel({
                   Strong track — no weak spots flagged
                 </p>
                 <p>
-                  Every chapter &amp; subject you practice meets your {targetPercent}% target. Keep solving across the 1,000+ MCQ Mega Drill and Dec 25 Routine!
+                  Every chapter &amp; subject you practice meets your {targetPercent}% target. Keep solving across the 1,000+ MCQ Mega Drill and 95+ PYQ Routine!
                 </p>
               </div>
             ) : (

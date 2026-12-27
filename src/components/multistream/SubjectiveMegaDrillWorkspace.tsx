@@ -1,25 +1,53 @@
-import { useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
+  BookMarked,
   BookOpen,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
   Flag,
+  Loader2,
   RotateCcw,
   Search,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { ArtsSubjectId } from '../../data/chapterRevisionData';
 import {
+  ExamYear23to26,
   MegaSubjectiveItem,
   SUBJECTIVE_1000_BANK,
   SUBJECTIVE_1000_SUBJECT_TABS,
   SubjectiveKind,
   SubjectiveMarks,
 } from '../../data/subjective1000';
+import {
+  evaluateHandwrittenAnswer,
+  EvaluatorSubject,
+  getScoreColorClasses,
+  getScorePercentage,
+  loadEvaluatedAnswers,
+  loadEvaluatorModel,
+  PreparedPhotoPayload,
+  prepareUploadImage,
+  saveEvaluatedAnswers,
+  SavedEvaluatedAnswer,
+} from '../../utils/answerEvaluatorStorage';
+import { ManualMistakeEntry } from '../../utils/multiStreamStorage';
+import { EvaluationAccordionDetails } from './CbseAnswerEvaluatorWorkspace';
+
+const ARTS_ID_TO_EVALUATOR_SUBJECT: Record<ArtsSubjectId, EvaluatorSubject> = {
+  his: 'History',
+  pol: 'Political Science',
+  geo: 'Geography',
+  eng: 'English Elective',
+  pe: 'Physical Education',
+};
 
 interface SubjectiveMegaDrillWorkspaceProps {
   practicedSubjectiveIds: string[];
@@ -32,6 +60,9 @@ interface SubjectiveMegaDrillWorkspaceProps {
   onToggleNeedsRevision: (questionId: string) => void;
   onUpdateNote: (questionId: string, text: string) => void;
   onClearScope: (questionIds: string[]) => void;
+  onAddManualMistake?: (entry: ManualMistakeEntry) => void;
+  onTrackerUpdated?: () => void;
+  onActivity?: () => void;
 }
 
 type StatusFilter = 'all' | 'unpracticed' | 'practiced' | 'flagged';
@@ -46,6 +77,7 @@ const KIND_OPTIONS: { id: 'all' | SubjectiveKind; label: string }[] = [
 ];
 
 const MARKS_OPTIONS: ('all' | SubjectiveMarks)[] = ['all', 2, 3, 4, 5, 6, 8];
+const YEAR_OPTIONS: ('all' | ExamYear23to26)[] = ['all', 2026, 2025, 2024, 2023];
 
 export function SubjectiveMegaDrillWorkspace({
   practicedSubjectiveIds,
@@ -58,6 +90,9 @@ export function SubjectiveMegaDrillWorkspace({
   onToggleNeedsRevision,
   onUpdateNote,
   onClearScope,
+  onAddManualMistake,
+  onTrackerUpdated,
+  onActivity,
 }: SubjectiveMegaDrillWorkspaceProps) {
   const [localSubject, setLocalSubject] = useState<'all' | ArtsSubjectId>(
     controlledSubjectId === 'his' ||
@@ -69,6 +104,8 @@ export function SubjectiveMegaDrillWorkspace({
       : 'all'
   );
   const [chapterFilter, setChapterFilter] = useState<string>(controlledChapter || 'all');
+  const [yearFilter, setYearFilter] = useState<'all' | ExamYear23to26>('all');
+  const [competencyOnly, setCompetencyOnly] = useState(false);
   const [kindFilter, setKindFilter] = useState<'all' | SubjectiveKind>('all');
   const [marksFilter, setMarksFilter] = useState<'all' | SubjectiveMarks>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -76,6 +113,22 @@ export function SubjectiveMegaDrillWorkspace({
   const [revealedIds, setRevealedIds] = useState<string[]>([]);
   const [page, setPage] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  // Per-question AI Evaluator state (persisted automatically to Permanent Tracker)
+  const [cardPhotos, setCardPhotos] = useState<Record<string, PreparedPhotoPayload>>({});
+  const [evaluatingId, setEvaluatingId] = useState<string | null>(null);
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
+  const [savedByQuestion, setSavedByQuestion] = useState<Record<string, SavedEvaluatedAnswer>>(() => {
+    const map: Record<string, SavedEvaluatedAnswer> = {};
+    for (const rec of loadEvaluatedAnswers()) {
+      if (rec.questionId && !map[rec.questionId]) {
+        map[rec.questionId] = rec;
+      }
+    }
+    return map;
+  });
+  const [openEvalIds, setOpenEvalIds] = useState<Record<string, boolean>>({});
+  const [loggedMistakeIds, setLoggedMistakeIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (
@@ -186,10 +239,17 @@ export function SubjectiveMegaDrillWorkspace({
     return count;
   }, [subjectPool, chapterFilter, flaggedSet]);
 
+  const competencyCountInScope = useMemo(
+    () => subjectPool.filter((q) => q.isCompetency).length,
+    [subjectPool]
+  );
+
   const filteredQuestions = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return subjectPool.filter((q) => {
       if (chapterFilter !== 'all' && q.chapter !== chapterFilter) return false;
+      if (yearFilter !== 'all' && q.examYear !== yearFilter) return false;
+      if (competencyOnly && !q.isCompetency) return false;
       if (kindFilter !== 'all' && q.kind !== kindFilter) return false;
       if (marksFilter !== 'all' && q.marks !== marksFilter) return false;
       const isPracticed = practicedSet.has(q.id);
@@ -198,7 +258,7 @@ export function SubjectiveMegaDrillWorkspace({
       if (statusFilter === 'practiced' && !isPracticed) return false;
       if (statusFilter === 'flagged' && !isFlagged) return false;
       if (query) {
-        const hay = `${q.prompt} ${q.chapter} ${q.subjectName} ${q.modelAnswer} ${q.markingPoints.join(' ')} ${q.pyqYear}`.toLowerCase();
+        const hay = `${q.prompt} ${q.chapter} ${q.subjectName} ${q.modelAnswer} ${q.markingPoints.join(' ')} ${q.pyqYear} ${q.isCompetency ? 'competency' : ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -206,6 +266,8 @@ export function SubjectiveMegaDrillWorkspace({
   }, [
     subjectPool,
     chapterFilter,
+    yearFilter,
+    competencyOnly,
     kindFilter,
     marksFilter,
     statusFilter,
@@ -239,6 +301,107 @@ export function SubjectiveMegaDrillWorkspace({
       const merged = new Set([...revealedIds, ...pageIds]);
       setRevealedIds(Array.from(merged));
     }
+  };
+
+  const handleCardPhotoSelected = async (
+    q: MegaSubjectiveItem,
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setCardErrors((prev) => ({ ...prev, [q.id]: '' }));
+    try {
+      const prepared = await prepareUploadImage(file);
+      setCardPhotos((prev) => ({ ...prev, [q.id]: prepared }));
+    } catch (err) {
+      setCardErrors((prev) => ({
+        ...prev,
+        [q.id]: err instanceof Error ? err.message : 'Could not load image.',
+      }));
+    }
+  };
+
+  const handleEvaluateCard = async (q: MegaSubjectiveItem) => {
+    const typed = (notes[q.id] ?? '').trim();
+    const attached = cardPhotos[q.id];
+    if (!attached && typed.length < 5) {
+      setCardErrors((prev) => ({
+        ...prev,
+        [q.id]: 'Type your answer above or attach a handwritten photo before evaluating.',
+      }));
+      return;
+    }
+
+    setCardErrors((prev) => ({ ...prev, [q.id]: '' }));
+    setEvaluatingId(q.id);
+    try {
+      const evalSubject = ARTS_ID_TO_EVALUATOR_SUBJECT[q.subjectId];
+      const result = await evaluateHandwrittenAnswer({
+        subject: evalSubject,
+        maxMarks: q.marks,
+        question: q.prompt,
+        model: loadEvaluatorModel(),
+        studentAnswer: typed || undefined,
+        markingScheme: q.markingPoints.join('\n'),
+        imageBase64: attached?.apiBase64,
+        imageMimeType: attached?.apiMimeType,
+      });
+
+      const now = new Date();
+      const dateISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+        2,
+        '0'
+      )}-${String(now.getDate()).padStart(2, '0')}`;
+
+      const record: SavedEvaluatedAnswer = {
+        id: `eval-${q.id}-${Date.now()}`,
+        questionId: q.id,
+        dateISO,
+        timestampISO: now.toISOString(),
+        subject: evalSubject,
+        question: q.prompt,
+        thumbDataUrl: attached?.thumbDataUrl || undefined,
+        result,
+      };
+
+      const existing = loadEvaluatedAnswers();
+      const nextAll = [record, ...existing];
+      saveEvaluatedAnswers(nextAll);
+      onTrackerUpdated?.();
+      onActivity?.();
+
+      setSavedByQuestion((prev) => ({ ...prev, [q.id]: record }));
+      setOpenEvalIds((prev) => ({ ...prev, [q.id]: true }));
+      setLoggedMistakeIds((prev) => ({ ...prev, [q.id]: false }));
+    } catch (err) {
+      setCardErrors((prev) => ({
+        ...prev,
+        [q.id]:
+          err instanceof Error
+            ? err.message
+            : 'Evaluation failed. Please check your connection and try again.',
+      }));
+    } finally {
+      setEvaluatingId(null);
+    }
+  };
+
+  const handleLogCardMistake = (q: MegaSubjectiveItem, rec: SavedEvaluatedAnswer) => {
+    if (!onAddManualMistake || loggedMistakeIds[q.id]) return;
+    const pct = getScorePercentage(rec.result.marksAwarded, rec.result.maxMarks);
+    onAddManualMistake({
+      id: `subj-ai-mb-${rec.id}`,
+      subjectId: q.subjectId,
+      chapterName: q.chapter,
+      mistakeText: `${rec.result.marksAwarded}/${rec.result.maxMarks} (${pct}%) — ${rec.result.keyMistakeShort}`,
+      correctFix: rec.result.areaToImproveShort,
+      severity: pct < 50 ? 'high' : pct < 80 ? 'medium' : 'low',
+      tag: 'Evaluator',
+      resolved: false,
+      createdAtISO: new Date().toISOString(),
+    });
+    setLoggedMistakeIds((prev) => ({ ...prev, [q.id]: true }));
   };
 
   const handleResetScope = () => {
@@ -275,14 +438,14 @@ export function SubjectiveMegaDrillWorkspace({
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
               <BookOpen className="w-3.5 h-3.5" />
               <span>
-                {bankStats.totalCount}-Question CBSE Subjective Bank · Marking Schemes &amp; Notes
+                {bankStats.totalCount} Subjective Qs · 2023–2026 Competency PYQs
               </span>
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              1,000+ Subjective Drill ({activeScopeStats.label})
+              2023–2026 Subjective Drill ({activeScopeStats.label})
             </h2>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              Draft key points before revealing the CBSE Marking Scheme. Marked answers sync to Achievements; flagged questions sync directly to Mistake Book &amp; Where to Improve.
+              Board &amp; SQP questions strictly from 2023–2026 with analytical, case &amp; applied prompts. Attach a photo or type your answer for instant strict AI marking.
             </p>
           </div>
 
@@ -425,6 +588,42 @@ export function SubjectiveMegaDrillWorkspace({
                 </option>
               ))}
             </select>
+
+            <select
+              aria-label="Filter subjective bank by exam year"
+              value={yearFilter === 'all' ? 'all' : String(yearFilter)}
+              onChange={(e) => {
+                setYearFilter(
+                  e.target.value === 'all'
+                    ? 'all'
+                    : (Number(e.target.value) as ExamYear23to26)
+                );
+                setPage(0);
+              }}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] cursor-pointer"
+            >
+              {YEAR_OPTIONS.map((yr) => (
+                <option key={String(yr)} value={String(yr)}>
+                  {yr === 'all' ? 'All 2023–26' : `Year ${yr}`}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              aria-pressed={competencyOnly}
+              onClick={() => {
+                setCompetencyOnly((v) => !v);
+                setPage(0);
+              }}
+              className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                competencyOnly
+                  ? 'border-[#7A1222] dark:border-[#E5C158] bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+                  : 'border-[#D4AF37]/40 bg-[#D4AF37]/10 text-[#7A1222] dark:text-[#F2D37B]'
+              }`}
+            >
+              Competency Only ({competencyCountInScope})
+            </button>
 
             <select
               aria-label="Filter subjective bank by marks"
@@ -585,6 +784,8 @@ export function SubjectiveMegaDrillWorkspace({
             type="button"
             onClick={() => {
               setStatusFilter('all');
+              setYearFilter('all');
+              setCompetencyOnly(false);
               setChapterFilter('all');
               setKindFilter('all');
               setMarksFilter('all');
@@ -623,9 +824,40 @@ export function SubjectiveMegaDrillWorkspace({
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A1222] dark:text-[#E5C158]">
-                    {q.subjectName} ({q.subjectCode}) · #{q.number} · {q.marks} Marks ·{' '}
-                    {kindLabel} · {q.pyqYear} · {q.chapter}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A1222] dark:text-[#E5C158]">
+                    <span>
+                      {q.subjectName} ({q.subjectCode}) · #{q.number} · {q.marks} Marks ·{' '}
+                      {kindLabel} · {q.pyqYear} · {q.chapter}
+                    </span>
+                    {q.isCompetency && (
+                      <span className="px-2 py-0.5 rounded-md border border-[#D4AF37]/50 bg-[#D4AF37]/15 text-[#7A1222] dark:text-[#F2D37B] text-[10px] font-bold tracking-[0.06em] normal-case">
+                        Competency
+                      </span>
+                    )}
+                    {savedByQuestion[q.id] && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenEvalIds((prev) => ({ ...prev, [q.id]: !prev[q.id] }))
+                        }
+                        className={`px-2 py-0.5 rounded-lg border font-mono text-[10px] font-bold cursor-pointer ${
+                          getScoreColorClasses(
+                            getScorePercentage(
+                              savedByQuestion[q.id].result.marksAwarded,
+                              savedByQuestion[q.id].result.maxMarks
+                            )
+                          ).badge
+                        }`}
+                      >
+                        AI: {savedByQuestion[q.id].result.marksAwarded}/
+                        {savedByQuestion[q.id].result.maxMarks} (
+                        {getScorePercentage(
+                          savedByQuestion[q.id].result.marksAwarded,
+                          savedByQuestion[q.id].result.maxMarks
+                        )}
+                        %)
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -672,24 +904,94 @@ export function SubjectiveMegaDrillWorkspace({
                   className="w-full rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2]/60 dark:bg-[#160306] px-3.5 py-2.5 text-xs sm:text-sm text-[#1F080C] dark:text-[#FBF5E9] placeholder:text-[#5C3B40]/60 dark:placeholder:text-[#D5BFA8]/50 focus:outline-none focus:border-[#7A1222] dark:focus:border-[#E5C158]"
                 />
 
+                {cardPhotos[q.id] && (
+                  <div className="flex items-center gap-3 p-2 rounded-xl border border-[#D4AF37]/35 bg-[#FAF7F2] dark:bg-[#160306]">
+                    <img
+                      src={cardPhotos[q.id].previewUrl}
+                      alt="Handwritten answer preview"
+                      className="w-14 h-14 rounded-lg object-cover border border-[#E5D8C5] dark:border-[#D4AF37]/25 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] truncate">
+                        {cardPhotos[q.id].fileName}
+                      </div>
+                      <div className="text-[11px] text-[#5C3B40] dark:text-[#D5BFA8]">
+                        Handwritten photo attached — click Evaluate with AI.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Remove attached photo"
+                      onClick={() =>
+                        setCardPhotos((prev) => {
+                          const next = { ...prev };
+                          delete next[q.id];
+                          return next;
+                        })
+                      }
+                      className="min-w-[32px] min-h-[32px] rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/25 flex items-center justify-center text-[#5C3B40] dark:text-[#D5BFA8] hover:text-rose-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleReveal(q.id)}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#7A1222]/40 dark:border-[#D4AF37]/40 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#7A1222] dark:text-[#E5C158] text-xs font-semibold cursor-pointer transition-colors"
-                  >
-                    {isRevealed ? (
-                      <>
-                        <EyeOff className="w-4 h-4" />
-                        <span>Hide Marking Scheme &amp; Model Guide</span>
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-4 h-4" />
-                        <span>Show Marking Scheme &amp; Model Guide</span>
-                      </>
-                    )}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={evaluatingId === q.id}
+                      onClick={() => handleEvaluateCard(q)}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] disabled:opacity-65 text-white dark:text-[#160306] text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      {evaluatingId === q.id ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Evaluating...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Evaluate with AI</span>
+                        </>
+                      )}
+                    </button>
+
+                    <input
+                      id={`subj-photo-${q.id}`}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={(e) => handleCardPhotoSelected(q, e)}
+                      className="sr-only"
+                      disabled={evaluatingId === q.id}
+                    />
+                    <label
+                      htmlFor={`subj-photo-${q.id}`}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] cursor-pointer transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-[#7A1222] dark:text-[#E5C158]" />
+                      <span>{cardPhotos[q.id] ? 'Replace Photo' : 'Photo / Camera'}</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleReveal(q.id)}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#7A1222]/40 dark:border-[#D4AF37]/40 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#7A1222] dark:text-[#E5C158] text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      {isRevealed ? (
+                        <>
+                          <EyeOff className="w-4 h-4" />
+                          <span>Hide Scheme</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-4 h-4" />
+                          <span>Marking Scheme</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
                   {isFlagged && (
                     <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
@@ -697,6 +999,73 @@ export function SubjectiveMegaDrillWorkspace({
                     </span>
                   )}
                 </div>
+
+                {cardErrors[q.id] && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-rose-400/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 flex items-start gap-2 text-xs text-rose-800 dark:text-rose-200"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{cardErrors[q.id]}</span>
+                  </div>
+                )}
+
+                {savedByQuestion[q.id] && openEvalIds[q.id] && (
+                  <div className="rounded-2xl border border-[#D4AF37]/40 bg-white dark:bg-[#24060B] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`px-2.5 py-1 rounded-lg border font-mono text-sm font-bold ${
+                            getScoreColorClasses(
+                              getScorePercentage(
+                                savedByQuestion[q.id].result.marksAwarded,
+                                savedByQuestion[q.id].result.maxMarks
+                              )
+                            ).badge
+                          }`}
+                        >
+                          {savedByQuestion[q.id].result.marksAwarded}/
+                          {savedByQuestion[q.id].result.maxMarks} (
+                          {getScorePercentage(
+                            savedByQuestion[q.id].result.marksAwarded,
+                            savedByQuestion[q.id].result.maxMarks
+                          )}
+                          %)
+                        </span>
+                        <span className="text-xs font-semibold text-[#5C3B40] dark:text-[#D5BFA8]">
+                          Auto-saved to Permanent Tracker
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {onAddManualMistake && (
+                          <button
+                            type="button"
+                            disabled={Boolean(loggedMistakeIds[q.id])}
+                            onClick={() => handleLogCardMistake(q, savedByQuestion[q.id])}
+                            className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#7A1222]/40 dark:border-[#D4AF37]/40 text-[11px] font-bold text-[#7A1222] dark:text-[#E5C158] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <BookMarked className="w-3 h-3" />
+                            <span>
+                              {loggedMistakeIds[q.id] ? 'In Mistake Book' : 'Log Mistake'}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenEvalIds((prev) => ({ ...prev, [q.id]: false }))
+                          }
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#E5D8C5] dark:border-[#D4AF37]/25 text-[11px] font-semibold text-[#5C3B40] dark:text-[#D5BFA8] cursor-pointer"
+                        >
+                          Collapse
+                        </button>
+                      </div>
+                    </div>
+
+                    <EvaluationAccordionDetails result={savedByQuestion[q.id].result} />
+                  </div>
+                )}
 
                 {isRevealed && (
                   <div className="rounded-xl border border-[#D4AF37]/40 bg-[#FAF7F2] dark:bg-[#160306] p-4 space-y-3">

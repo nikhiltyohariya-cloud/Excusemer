@@ -14,6 +14,7 @@ import {
   Layers,
   Lock,
   Plus,
+  Sparkles,
   Target,
 } from 'lucide-react';
 import {
@@ -42,6 +43,8 @@ import { UnifiedAutoDiagnostics } from '../../utils/autoDiagnostics';
 
 export type AppSection =
   | 'dashboard'
+  | 'subjective'
+  | 'mcq'
   | 'papers'
   | 'planner'
   | 'revise'
@@ -68,7 +71,7 @@ interface MultiStreamDashboardOverviewProps {
   onCheckInToday: () => void;
   onNavigateSection: (
     section: AppSection,
-    pyqLink?: { mode?: 'routine' | 'mega' | 'subj' | 'bank'; subjectId?: string; chapter?: string }
+    pyqLink?: { mode?: 'routine' | 'mega' | 'subj' | 'bank' | 'ai'; subjectId?: string; chapter?: string }
   ) => void;
 }
 
@@ -240,7 +243,7 @@ export function MultiStreamDashboardOverview({
             className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#7A1222] hover:bg-[#5E0D19] dark:bg-[#D4AF37] dark:hover:bg-[#E5C158] text-white dark:text-[#160306] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <FileText className="w-4 h-4" />
-            <span>Open {stream.shortName} PYQs &amp; Dec 25 Routine (5/Day)</span>
+            <span>Open {stream.shortName} PYQs &amp; 95+ Routine (Dec 26)</span>
           </button>
           <button
             type="button"
@@ -248,7 +251,7 @@ export function MultiStreamDashboardOverview({
             className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#1F080C] dark:text-[#FBF5E9] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <CalendarDays className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
-            <span>Dec 25 – Mar 27 Planner</span>
+            <span>95+ PYQ Planner (Dec 26)</span>
           </button>
           <button
             type="button"
@@ -260,23 +263,23 @@ export function MultiStreamDashboardOverview({
           </button>
           <button
             type="button"
-            onClick={() => onNavigateSection('papers', { mode: 'mega' })}
+            onClick={() => onNavigateSection('mcq')}
             className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#7A1222]/40 dark:border-[#D4AF37]/45 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#7A1222] dark:text-[#E5C158] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Layers className="w-4 h-4" />
             <span>
-              1,000+ MCQs ({autoDiagnostics.interactiveSummary.megaMcqAttempted}/
+              MCQs ({autoDiagnostics.interactiveSummary.megaMcqAttempted}/
               {autoDiagnostics.interactiveSummary.megaMcqTotal})
             </span>
           </button>
           <button
             type="button"
-            onClick={() => onNavigateSection('papers', { mode: 'subj' })}
-            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#7A1222]/40 dark:border-[#D4AF37]/45 bg-[#FAF7F2] dark:bg-[#160306] hover:bg-[#F3ECE0] dark:hover:bg-[#3A0A12] text-[#7A1222] dark:text-[#E5C158] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+            onClick={() => onNavigateSection('subjective')}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#7A1222]/10 dark:bg-[#D4AF37]/15 border border-[#7A1222]/45 dark:border-[#D4AF37]/50 hover:bg-[#7A1222]/15 dark:hover:bg-[#D4AF37]/25 text-[#7A1222] dark:text-[#E5C158] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
-            <FileText className="w-4 h-4" />
+            <Sparkles className="w-4 h-4" />
             <span>
-              1,000+ Subjective ({autoDiagnostics.interactiveSummary.megaSubjPracticed}/
+              Subjective + AI ({autoDiagnostics.interactiveSummary.megaSubjPracticed}/
               {autoDiagnostics.interactiveSummary.megaSubjTotal})
             </span>
           </button>
@@ -742,7 +745,45 @@ export function MultiStreamDashboardOverview({
       </section>
 
       {/* 4. Complete Dedicated Stream Toolkit */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={() => onNavigateSection('subjective')}
+          className="rounded-2xl border border-[#D4AF37]/45 hover:border-[#7A1222] dark:hover:border-[#E5C158] bg-white dark:bg-[#24060B] p-4 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+        >
+          <div className="space-y-1.5">
+            <Sparkles className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
+            <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              Subjective + AI Evaluator
+            </h3>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              1,001 subjective Qs with built-in AI grading (typed or photo) &amp; permanent answer tracker.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
+            Open Subjective + AI <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateSection('mcq')}
+          className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 hover:border-[#7A1222] dark:hover:border-[#E5C158] bg-white dark:bg-[#24060B] p-4 text-left flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+        >
+          <div className="space-y-1.5">
+            <Layers className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
+            <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+              MCQ Arena (Score &amp; Mistakes)
+            </h3>
+            <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
+              Live accuracy, mistake count &amp; weak-chapter jumper right above 1,015 board MCQs.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
+            Open MCQ Arena <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={() => onNavigateSection('papers')}
@@ -754,7 +795,7 @@ export function MultiStreamDashboardOverview({
               {stream.shortName} Board PYQs
             </h3>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              {solvedPapersCount} logged · Top Score, Achievements, Weak-Spot Audit &amp; Dec 25 5-Subject Daily Routine.
+              {solvedPapersCount} logged · Top Score, Achievements, Weak-Spot Audit &amp; Dec 26 Practical 95+ PYQ Routine.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
@@ -770,10 +811,10 @@ export function MultiStreamDashboardOverview({
           <div className="space-y-1.5">
             <CalendarDays className="w-5 h-5 text-[#7A1222] dark:text-[#E5C158]" />
             <h3 className="text-sm font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              3-Phase Board Planner
+              4-Phase 95+ PYQ Planner
             </h3>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              {activeStats.percent}% complete · Dec 25 – Mar 27 schedule &amp; A4 PDF plan export.
+              {activeStats.percent}% complete · Dec 26 – Mar 27 95+ PYQ schedule &amp; A4 PDF plan export.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#7A1222] dark:text-[#E5C158] inline-flex items-center gap-1">
@@ -844,7 +885,7 @@ export function MultiStreamDashboardOverview({
         <div className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
           Active Track:{' '}
           <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{stream.name}</strong> ·
-          1 PYQ Set of Every Subject Daily (5/Day) · Dec 25, 2026 – Mar 27, 2027.
+          2 Focused PYQ Blocks Daily (~5.5 hrs/day) · Dec 26, 2026 – Mar 27, 2027.
         </div>
       </section>
     </div>

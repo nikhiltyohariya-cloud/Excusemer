@@ -7,6 +7,7 @@ import { POLSCI_SUBJ_200 } from './polSciSubj';
 import { MegaSubjectiveItem } from './types';
 
 export type {
+  ExamYear23to26,
   MegaSubjectiveItem,
   SubjectiveKind,
   SubjectiveMarks,

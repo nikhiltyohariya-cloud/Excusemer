@@ -2,12 +2,12 @@ import { STREAMS, StreamDaySeed, StreamDefinition, StreamId } from '../data/mult
 
 const KEYS = {
   lockedStream: 'vvv_ms_v2_locked_stream',
-  streamProgress: 'vvv_ms_v1_stream_progress',
+  streamProgress: 'vvv_ms_v2_stream_progress_95plus',
   streak: 'vvv_ms_v1_streak',
   grammar: 'vvv_ms_v1_grammar',
   timerSessions: 'vvv_ms_v2_timer_sessions',
   slot1NightMode: 'vvv_ms_v2_slot1_night_mode',
-  customSlotSubjects: 'vvv_ms_v2_custom_slot_subjects',
+  customSlotSubjects: 'vvv_ms_v3_custom_slot_subjects_95plus',
   pyqSolverScores: 'vvv_pyq_solver_scores_v1',
   boardTargetPercent: 'vvv_pyq_target_percent_v1',
   boardPyqProgress: 'vvv_ms_v1_board_pyq_progress',

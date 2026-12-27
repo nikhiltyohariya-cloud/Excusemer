@@ -7,12 +7,10 @@ import {
   Clock,
   FileText,
   Layers,
-  Moon,
   Play,
   Search,
   Sparkles,
   Sun,
-  Sunrise,
   Sunset,
   Trash2,
 } from 'lucide-react';
@@ -64,11 +62,8 @@ function displayPaperTitle(rawName: string): string {
 }
 
 function SessionIcon({ sessionTime }: { sessionTime: PyqSessionTime }) {
-  if (sessionTime === 'early') return <Sunrise className="w-3.5 h-3.5" />;
   if (sessionTime === 'morning') return <Sun className="w-3.5 h-3.5" />;
-  if (sessionTime === 'afternoon') return <Clock className="w-3.5 h-3.5" />;
-  if (sessionTime === 'evening') return <Sunset className="w-3.5 h-3.5" />;
-  return <Moon className="w-3.5 h-3.5" />;
+  return <Sunset className="w-3.5 h-3.5" />;
 }
 
 export function DailyPyqSolverWorkspace({
@@ -438,21 +433,21 @@ export function DailyPyqSolverWorkspace({
         />
       )}
 
-      {/* 2. Dec 25 Daily 5-Subject PYQ Routine Controls + Adjusted Daily Timing Guide */}
+      {/* 2. Dec 26 Practical 2-Block 95+ PYQ Routine Controls */}
       <section className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-                Daily 5-Subject PYQ Routine Starting Dec 25, 2026 ({stream.days.length} Days · {queue.length} Sets)
+                Practical 2-Block 95+ PYQ Routine · Dec 26, 2026 – Mar 27, 2027 ({stream.days.length} Days · {queue.length} Sets)
               </h2>
               <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-                Every day includes <strong>1 PYQ set of every Arts subject</strong> spaced across 5 adjusted study windows so History &amp; Political Science stay separated between Morning &amp; Evening.
+                Two sustainable blocks daily (~5.5 hrs/day): <strong>Morning Deep PYQ (9:00 AM–12:00 PM)</strong> &amp; <strong>Evening Active Recall Drill (4:00–6:30 PM)</strong> with zero History &amp; Political Science same-day clash.
               </p>
             </div>
           </div>
 
-          {/* 5 Adjusted Daily Study Windows Filter */}
+          {/* 2 Daily Study Blocks Filter */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             <button
               type="button"
@@ -463,7 +458,7 @@ export function DailyPyqSolverWorkspace({
                   : 'border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-[#5C3B40] dark:text-[#D5BFA8]'
               }`}
             >
-              All 5 Daily Slots
+              Both Daily Blocks
             </button>
             {DAILY_FIVE_PYQ_WINDOWS.map((win) => (
               <button
@@ -531,7 +526,7 @@ export function DailyPyqSolverWorkspace({
         </div>
       </section>
 
-      {/* 3. Daily 5-Subject PYQ Schedule Cards (Grouped by Date) */}
+      {/* 3. Daily 2-Block 95+ PYQ Schedule Cards (Grouped by Date) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
           <span>

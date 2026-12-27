@@ -12,6 +12,7 @@ import {
   Layers,
   RefreshCw,
   RotateCcw,
+  Sparkles,
   XCircle,
 } from 'lucide-react';
 import { StreamDefinition } from '../../data/multiStreamData';
@@ -24,6 +25,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import {
   BoardPyqProgressStore,
   GrammarLabProgressState,
+  ManualMistakeEntry,
   MultiStreamStreakState,
   PyqScoreLogEntry,
   StreamProgressData,
@@ -32,13 +34,14 @@ import {
   computeUnifiedAutoDiagnostics,
   UnifiedAutoDiagnostics,
 } from '../../utils/autoDiagnostics';
+import { CbseAnswerEvaluatorWorkspace } from './CbseAnswerEvaluatorWorkspace';
 import { DailyPyqSolverWorkspace } from './DailyPyqSolverWorkspace';
 import { McqMegaDrillWorkspace } from './McqMegaDrillWorkspace';
 import { PyqScoreTrackerPanel } from './PyqScoreTrackerPanel';
 import { QuickScoreLogModal } from './QuickScoreLogModal';
 import { SubjectiveMegaDrillWorkspace } from './SubjectiveMegaDrillWorkspace';
 
-export type PyqSectionMode = 'routine' | 'mega' | 'subj' | 'bank';
+export type PyqSectionMode = 'routine' | 'mega' | 'subj' | 'bank' | 'ai';
 
 export interface PyqNavigationRequest {
   mode?: PyqSectionMode;
@@ -63,6 +66,7 @@ interface StreamPyqPapersWorkspaceProps {
   onUpdateTargetPercent: (nextTarget: number) => void;
   onAddScore: (entry: PyqScoreLogEntry) => void;
   onDeleteScore: (scoreId: string) => void;
+  onAddManualMistake?: (entry: ManualMistakeEntry) => void;
   onActivity: () => void;
 }
 
@@ -82,6 +86,7 @@ export function StreamPyqPapersWorkspace({
   onUpdateTargetPercent,
   onAddScore,
   onDeleteScore,
+  onAddManualMistake,
   onActivity,
 }: StreamPyqPapersWorkspaceProps) {
   const streamId = stream.id;
@@ -381,55 +386,67 @@ export function StreamPyqPapersWorkspace({
         onOpenQuickLog={() => setQuickLogOpen(true)}
       />
 
-      {/* Mode Switcher: Daily Routine | 1,000+ MCQ | 1,000+ Subjective | Question Bank */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
+      {/* Mode Switcher: Daily Routine | 1,000+ MCQ | 1,000+ Subjective | Question Bank | AI Checker */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 p-1.5 rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-white dark:bg-[#24060B]">
         <button
           type="button"
           onClick={() => setPyqMode('routine')}
-          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+          className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
             pyqMode === 'routine'
               ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
               : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
           }`}
         >
           <CalendarClock className="w-4 h-4 shrink-0" />
-          <span>1. Daily Routine ({queue.length})</span>
+          <span>1. Routine ({queue.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setPyqMode('mega')}
-          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+          className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
             pyqMode === 'mega'
               ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
               : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
           }`}
         >
           <Layers className="w-4 h-4 shrink-0" />
-          <span>2. 1,000+ MCQs ({MCQ_1000_BANK.length})</span>
+          <span>2. MCQs ({MCQ_1000_BANK.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setPyqMode('subj')}
-          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+          className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
             pyqMode === 'subj'
               ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
               : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
           }`}
         >
           <FileText className="w-4 h-4 shrink-0" />
-          <span>3. 1,000+ Subjective ({SUBJECTIVE_1000_BANK.length})</span>
+          <span>3. Subjective ({SUBJECTIVE_1000_BANK.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setPyqMode('bank')}
-          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+          className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
             pyqMode === 'bank'
               ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
               : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
           }`}
         >
           <BookOpen className="w-4 h-4 shrink-0" />
-          <span>4. Question Bank &amp; PDFs</span>
+          <span>4. Q-Bank &amp; PDFs</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPyqMode('ai')}
+          className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            pyqMode === 'ai'
+              ? 'bg-[#7A1222] dark:bg-[#D4AF37] text-white dark:text-[#160306]'
+              : 'text-[#5C3B40] dark:text-[#D5BFA8] hover:text-[#1F080C] dark:hover:text-[#FBF5E9]'
+          }`}
+        >
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span>5. Evaluator</span>
         </button>
       </div>
 
@@ -474,6 +491,11 @@ export function StreamPyqPapersWorkspace({
           onToggleNeedsRevision={handleToggleNeedsRevisionSubjective}
           onUpdateNote={handleUpdateNote}
           onClearScope={handleClearSubjectiveScope}
+        />
+      ) : pyqMode === 'ai' ? (
+        <CbseAnswerEvaluatorWorkspace
+          onAddManualMistake={onAddManualMistake}
+          onActivity={onActivity}
         />
       ) : (
         <div className="space-y-5">

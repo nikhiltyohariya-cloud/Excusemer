@@ -59,7 +59,7 @@ export function exportStreamPlanToPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.text(
-    sanitizePdfText(`CBSE Class 12 ${stream.name} (Dec 25, 2026 - Mar 27, 2027)`),
+    sanitizePdfText(`CBSE Class 12 ${stream.name} (Dec 26, 2026 - Mar 27, 2027)`),
     margin + 5,
     y + 16
   );
@@ -152,8 +152,8 @@ export function exportStreamPlanToPdf(
   );
   y += 6;
 
-  // Phases 1..3
-  const phases: PreBoardPhase[] = [1, 2, 3];
+  // Phases 1..4
+  const phases: PreBoardPhase[] = [1, 2, 3, 4];
   for (const phase of phases) {
     const meta = PHASE_META.find((p) => p.id === phase);
     const phaseDays = stream.days.filter((d) => d.phase === phase);
@@ -207,7 +207,11 @@ export function exportStreamPlanToPdf(
       doc.setFontSize(7.2);
       doc.setTextColor(92, 59, 64);
       doc.text(
-        day.isExamDay ? sanitizePdfText(`EXAM: ${day.examSubjectToday ?? ''}`) : `Day ${day.dayNumber}`,
+        day.isExamDay
+          ? sanitizePdfText(`EXAM: ${day.examSubjectToday ?? ''}`)
+          : day.isBufferDay
+          ? `Day ${day.dayNumber} (Reset)`
+          : `Day ${day.dayNumber}`,
         margin + 2.5,
         y + 9
       );

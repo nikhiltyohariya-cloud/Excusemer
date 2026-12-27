@@ -13,8 +13,10 @@ import {
 } from 'lucide-react';
 import { ArtsSubjectId } from '../../data/chapterRevisionData';
 import {
+  ExamYear23to26,
   MCQ_1000_BANK,
   MCQ_1000_SUBJECT_TABS,
+  McqFormat,
   MegaMcqItem,
 } from '../../data/mcq1000';
 
@@ -32,7 +34,19 @@ interface McqMegaDrillWorkspaceProps {
 }
 
 type DrillStatusFilter = 'all' | 'unattempted' | 'wrong' | 'correct';
+type FormatFilter = 'all' | 'competency' | McqFormat;
 const PAGE_SIZE = 20;
+const YEAR_OPTIONS: ('all' | ExamYear23to26)[] = ['all', 2026, 2025, 2024, 2023];
+const FORMAT_OPTIONS: McqFormat[] = [
+  'Assertion-Reason',
+  'Statement I & II',
+  'Match Pairs',
+  'Chronology',
+  'Case / Source',
+  'Applied Competency',
+  'Incorrect / Exception',
+  'Concept PYQ',
+];
 
 export function McqMegaDrillWorkspace({
   mcqAnswers,
@@ -52,6 +66,8 @@ export function McqMegaDrillWorkspace({
       : 'all'
   );
   const [chapterFilter, setChapterFilter] = useState<string>(controlledChapter || 'all');
+  const [yearFilter, setYearFilter] = useState<'all' | ExamYear23to26>('all');
+  const [formatFilter, setFormatFilter] = useState<FormatFilter>('all');
   const [statusFilter, setStatusFilter] = useState<DrillStatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -152,21 +168,43 @@ export function McqMegaDrillWorkspace({
     return Array.from(set);
   }, [subjectPool]);
 
+  const competencyCountInScope = useMemo(
+    () => subjectPool.filter((q) => q.isCompetency).length,
+    [subjectPool]
+  );
+
   const filteredQuestions = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return subjectPool.filter((q) => {
       if (chapterFilter !== 'all' && q.chapter !== chapterFilter) return false;
+      if (yearFilter !== 'all' && q.examYear !== yearFilter) return false;
+      if (formatFilter === 'competency' && !q.isCompetency) return false;
+      if (
+        formatFilter !== 'all' &&
+        formatFilter !== 'competency' &&
+        q.format !== formatFilter
+      ) {
+        return false;
+      }
       const ans = mcqAnswers[q.id];
       if (statusFilter === 'unattempted' && ans) return false;
       if (statusFilter === 'wrong' && (!ans || ans.isCorrect)) return false;
       if (statusFilter === 'correct' && (!ans || !ans.isCorrect)) return false;
       if (query) {
-        const hay = `${q.prompt} ${q.chapter} ${q.subjectName} ${q.explanation} ${q.pyqYear}`.toLowerCase();
+        const hay = `${q.prompt} ${q.chapter} ${q.subjectName} ${q.explanation} ${q.pyqYear} ${q.format}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     });
-  }, [subjectPool, chapterFilter, statusFilter, searchQuery, mcqAnswers]);
+  }, [
+    subjectPool,
+    chapterFilter,
+    yearFilter,
+    formatFilter,
+    statusFilter,
+    searchQuery,
+    mcqAnswers,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
@@ -225,14 +263,14 @@ export function McqMegaDrillWorkspace({
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
               <Layers className="w-3.5 h-3.5" />
               <span>
-                {bankStats.totalCount}-Question CBSE Class 12 Arts Bank · Live Auto-Scored
+                {bankStats.totalCount} MCQs · 2023–2026 Competency PYQs · Live Auto-Scored
               </span>
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              1,000+ MCQ Mega Drill ({activeScopeStats.label})
+              2023–2026 Competency MCQ Drill ({activeScopeStats.label})
             </h2>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
-              Every solved MCQ automatically updates your top Score %, Achievements, Where to Improve &amp; Mistake Book.
+              Covers strictly 2023–2026 Board &amp; SQP patterns — Assertion-Reason, Statement I &amp; II, Match Pairs, Chronology &amp; Case MCQs.
             </p>
           </div>
 
@@ -344,7 +382,47 @@ export function McqMegaDrillWorkspace({
             ))}
 
             <select
-              aria-label="Filter 1000 MCQ Bank by chapter"
+              aria-label="Filter MCQ Bank by exam year"
+              value={yearFilter === 'all' ? 'all' : String(yearFilter)}
+              onChange={(e) => {
+                setYearFilter(
+                  e.target.value === 'all'
+                    ? 'all'
+                    : (Number(e.target.value) as ExamYear23to26)
+                );
+                setPage(0);
+              }}
+              className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] cursor-pointer"
+            >
+              {YEAR_OPTIONS.map((yr) => (
+                <option key={String(yr)} value={String(yr)}>
+                  {yr === 'all' ? 'All 2023–26' : `Year ${yr}`}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter MCQ Bank by question format"
+              value={formatFilter}
+              onChange={(e) => {
+                setFormatFilter(e.target.value as FormatFilter);
+                setPage(0);
+              }}
+              className="min-h-[38px] max-w-[205px] px-2.5 py-1.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-xs font-semibold text-[#1F080C] dark:text-[#FBF5E9] cursor-pointer"
+            >
+              <option value="all">All Formats</option>
+              <option value="competency">
+                Competency Only ({competencyCountInScope})
+              </option>
+              {FORMAT_OPTIONS.map((fmt) => (
+                <option key={fmt} value={fmt}>
+                  {fmt}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter MCQ Bank by chapter"
               value={chapterFilter}
               onChange={(e) => {
                 setChapterFilter(e.target.value);
@@ -371,7 +449,7 @@ export function McqMegaDrillWorkspace({
                   setSearchQuery(e.target.value);
                   setPage(0);
                 }}
-                placeholder="Search 1,000+ MCQs..."
+                placeholder="Search 2023–2026 MCQs..."
                 className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-[#FAF7F2] dark:bg-[#160306] text-xs text-[#1F080C] dark:text-[#FBF5E9] placeholder:text-[#5C3B40]/60 dark:placeholder:text-[#D5BFA8]/50 focus:outline-none focus:border-[#7A1222] dark:focus:border-[#E5C158]"
               />
             </div>
@@ -487,6 +565,8 @@ export function McqMegaDrillWorkspace({
             type="button"
             onClick={() => {
               setStatusFilter('all');
+              setYearFilter('all');
+              setFormatFilter('all');
               setChapterFilter('all');
               setSearchQuery('');
               setPage(0);
@@ -506,8 +586,19 @@ export function McqMegaDrillWorkspace({
                 className="rounded-2xl border border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white dark:bg-[#24060B] p-4 sm:p-5 space-y-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A1222] dark:text-[#E5C158]">
-                    {q.subjectName} ({q.subjectCode}) · #{q.number} · {q.pyqYear} · {q.chapter}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#7A1222] dark:text-[#E5C158]">
+                    <span>
+                      {q.subjectName} ({q.subjectCode}) · #{q.number} · {q.pyqYear} · {q.chapter}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md border text-[10px] font-bold tracking-[0.06em] normal-case ${
+                        q.isCompetency
+                          ? 'border-[#D4AF37]/50 bg-[#D4AF37]/15 text-[#7A1222] dark:text-[#F2D37B]'
+                          : 'border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2] dark:bg-[#160306] text-[#5C3B40] dark:text-[#D5BFA8]'
+                      }`}
+                    >
+                      {q.format}
+                    </span>
                   </div>
 
                   {saved && (

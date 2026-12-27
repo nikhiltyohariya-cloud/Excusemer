@@ -1,7 +1,14 @@
-import { PreBoardPhase, STREAMS, StreamId } from './multiStreamData';
+import {
+  PreBoardPhase,
+  SLOT_1_DAY_TIME,
+  SLOT_1_NIGHT_TIME,
+  SLOT_2_TIME,
+  STREAMS,
+  StreamId,
+} from './multiStreamData';
 
 export type PyqTargetMode = 'Full 3-Hr Paper' | '90-Min PYQ Sprint';
-export type PyqSessionTime = 'early' | 'morning' | 'afternoon' | 'evening' | 'night';
+export type PyqSessionTime = 'morning' | 'evening';
 
 export interface PyqTimeWindowMeta {
   id: PyqSessionTime;
@@ -13,35 +20,17 @@ export interface PyqTimeWindowMeta {
 
 export const DAILY_FIVE_PYQ_WINDOWS: PyqTimeWindowMeta[] = [
   {
-    id: 'early',
-    label: 'Early Morning',
-    shortLabel: 'Early (7:00 AM)',
-    defaultWindow: '07:00 AM – 08:30 AM',
-  },
-  {
     id: 'morning',
-    label: 'Mid-Morning',
-    shortLabel: 'Morning (10:00 AM)',
-    defaultWindow: '10:00 AM – 11:30 AM',
-    nightShiftWindow: '10:00 PM – 11:30 PM',
-  },
-  {
-    id: 'afternoon',
-    label: 'Afternoon',
-    shortLabel: 'Afternoon (1:30 PM)',
-    defaultWindow: '01:30 PM – 03:00 PM',
+    label: 'Morning Deep PYQ',
+    shortLabel: 'Morning (9:00 AM)',
+    defaultWindow: SLOT_1_DAY_TIME,
+    nightShiftWindow: SLOT_1_NIGHT_TIME,
   },
   {
     id: 'evening',
-    label: 'Evening',
-    shortLabel: 'Evening (4:30 PM)',
-    defaultWindow: '04:30 PM – 06:00 PM',
-  },
-  {
-    id: 'night',
-    label: 'Night Review',
-    shortLabel: 'Night (8:30 PM)',
-    defaultWindow: '08:30 PM – 10:00 PM',
+    label: 'Evening Drill',
+    shortLabel: 'Evening (4:00 PM)',
+    defaultWindow: SLOT_2_TIME,
   },
 ];
 
@@ -75,26 +64,6 @@ export interface DailyPyqQueueItem {
   extraSets?: PyqExtraSetSlot[];
 }
 
-// Exact History PYQ identifiers mapped to key History sprint dates starting Dec 25, 2026
-export const HISTORY_EXACT_QUEUE: { dateISO: string; filename: string }[] = [
-  { dateISO: '2026-12-25', filename: '2385-1_61-1-1_History' },
-  { dateISO: '2026-12-27', filename: '2386-1_61-2-1_History' },
-  { dateISO: '2026-12-29', filename: '61-3-1_History' },
-  { dateISO: '2026-12-31', filename: '61-4-1_HISTORY' },
-  { dateISO: '2027-01-02', filename: '61-5-1_HISTORY' },
-  { dateISO: '2027-01-06', filename: '61-1-1 (History)' },
-  { dateISO: '2027-01-07', filename: '61-2-1 (History)' },
-  { dateISO: '2027-01-15', filename: '61-6-1_HISTORY' },
-  { dateISO: '2027-01-17', filename: '61-7-1_HISTORY' },
-  { dateISO: '2027-01-19', filename: '61-1-1_History' },
-  { dateISO: '2027-01-21', filename: '61-2-1_History' },
-  { dateISO: '2027-01-23', filename: '61-3-1_History' },
-  { dateISO: '2027-01-25', filename: '61-1-1 History' },
-  { dateISO: '2027-01-27', filename: '61-2-1 History' },
-  { dateISO: '2027-01-29', filename: '61-3-1 History' },
-  { dateISO: '2027-01-31', filename: '61-4-1 History' },
-];
-
 const SUBJECT_SEED_OFFSETS: Record<string, number> = {
   his: 0,
   geo: 17,
@@ -103,97 +72,51 @@ const SUBJECT_SEED_OFFSETS: Record<string, number> = {
   pe: 59,
 };
 
-function deriveExtraSetFilename(baseName: string, setNum: 2 | 3): string {
-  const clean = baseName.replace(/\.pdf$/i, '').trim();
-  if (/-\d(?=[_ (]|$)/.test(clean)) {
-    return clean.replace(/-1(?=[_ (]|$)/, `-${setNum}`);
-  }
-  return `${clean} Set-${setNum}`;
+function resolveSubjectId(subjectName: string): string {
+  const lower = subjectName.toLowerCase();
+  if (lower.includes('history')) return 'his';
+  if (lower.includes('political')) return 'pol';
+  if (lower.includes('geography')) return 'geo';
+  if (lower.includes('english')) return 'eng';
+  if (lower.includes('physical')) return 'pe';
+  return 'his';
 }
 
-// Arrange all 5 Arts subjects across the 5 daily windows with balanced spacing:
-// Heavy theory papers (History & Pol Sci) are separated (Early Morning vs Evening),
-// while Geography, English Elective, and Physical Education rotate cleanly through Mid-Morning, Afternoon, and Night.
-// On exam days, that day's exam subject moves to Early Morning (7:00 AM warm-up).
-function orderSubjectsForDay(
-  dayNumber: number,
-  examSubjectToday?: string
-): string[] {
-  const threeMidSubjects = ['geo', 'eng', 'pe'];
-  const rot = (dayNumber - 1) % 3;
-  const rotatedMid = [
-    threeMidSubjects[rot % 3],
-    threeMidSubjects[(rot + 1) % 3],
-    threeMidSubjects[(rot + 2) % 3],
-  ];
-
-  // Base balanced layout: [early: his, morning: rotatedMid[0], afternoon: rotatedMid[1], evening: pol, night: rotatedMid[2]]
-  const baseOrder = ['his', rotatedMid[0], rotatedMid[1], 'pol', rotatedMid[2]];
-
-  if (!examSubjectToday) return baseOrder;
-
-  const examName = examSubjectToday.toLowerCase();
-  const examId = examName.includes('history')
-    ? 'his'
-    : examName.includes('political')
-    ? 'pol'
-    : examName.includes('geography')
-    ? 'geo'
-    : examName.includes('english')
-    ? 'eng'
-    : examName.includes('physical')
-    ? 'pe'
-    : null;
-
-  if (!examId) return baseOrder;
-  return [examId, ...baseOrder.filter((id) => id !== examId)];
-}
-
+// Build a practical 2-block-per-day PYQ Solver Queue directly synced to the new
+// 95+ PYQ Timetable (Dec 26, 2026 – Mar 27, 2027). No burnout 5-paper days.
 export function buildDailyPyqQueue(streamId: StreamId): DailyPyqQueueItem[] {
   const stream = STREAMS[streamId];
-  const historyMap = new Map(HISTORY_EXACT_QUEUE.map((h) => [h.dateISO, h.filename]));
   const subjMap = new Map(stream.subjects.map((s) => [s.id, s]));
   const setCounters: Record<string, number> = {};
   const queue: DailyPyqQueueItem[] = [];
 
   for (const day of stream.days) {
-    const orderedSubjectIds = orderSubjectsForDay(day.dayNumber, day.examSubjectToday);
-
-    orderedSubjectIds.forEach((subjectId, slotIdx) => {
-      const subj = subjMap.get(subjectId) ?? stream.subjects[slotIdx % stream.subjects.length];
-      const windowMeta = DAILY_FIVE_PYQ_WINDOWS[slotIdx];
+    day.slots.forEach((slot, idx) => {
+      const subjectId = resolveSubjectId(slot.subject);
+      const subj = subjMap.get(subjectId) ?? stream.subjects[0];
+      const windowMeta = DAILY_FIVE_PYQ_WINDOWS[idx === 0 ? 0 : 1];
 
       setCounters[subj.id] = (setCounters[subj.id] ?? 0) + 1;
       const setNum = setCounters[subj.id];
 
-      const exactHistory = subj.id === 'his' ? historyMap.get(day.dateISO) : undefined;
-      const paperTitle =
-        exactHistory ?? `${subj.shortName} PYQ Set ${setNum}`;
-      const itemId = `pyq-${streamId}-${day.dateISO}-${subj.id}`;
-
-      const isFocusFullCandidate =
-        day.phase === 3 && !day.isExamDay && slotIdx === 1;
-      const targetMode: PyqTargetMode = isFocusFullCandidate
+      const isFullPaperBlock =
+        idx === 0 && (day.phase === 2 || day.phase === 3) && !day.isExamDay;
+      const targetMode: PyqTargetMode = isFullPaperBlock
         ? 'Full 3-Hr Paper'
         : '90-Min PYQ Sprint';
 
-      const extraSets: PyqExtraSetSlot[] | undefined =
-        exactHistory
-          ? [
-              {
-                slotKey: `${itemId}-set2`,
-                setNumber: 2,
-                label: `Set 2 (${deriveExtraSetFilename(paperTitle, 2)})`,
-                suggestedFileName: deriveExtraSetFilename(paperTitle, 2),
-              },
-              {
-                slotKey: `${itemId}-set3`,
-                setNumber: 3,
-                label: `Set 3 (${deriveExtraSetFilename(paperTitle, 3)})`,
-                suggestedFileName: deriveExtraSetFilename(paperTitle, 3),
-              },
-            ]
-          : undefined;
+      const phaseTag =
+        day.phase === 1
+          ? 'Chapter PYQ'
+          : day.phase === 2
+          ? 'Full Past Paper'
+          : day.phase === 3
+          ? 'SQP Polish'
+          : 'Gap-Day PYQ';
+
+      const cleanTitle = slot.topic.length > 76 ? `${slot.topic.slice(0, 73)}...` : slot.topic;
+      const paperTitle = `${phaseTag} #${setNum} · ${cleanTitle}`;
+      const itemId = `pyq95-${streamId}-${day.dateISO}-s${slot.slotIndex}-${subj.id}`;
 
       queue.push({
         id: itemId,
@@ -210,12 +133,11 @@ export function buildDailyPyqQueue(streamId: StreamId): DailyPyqQueueItem[] {
         subjectId: subj.id,
         subjectName: subj.name,
         subjectCode: subj.code,
-        setSeed: Math.max(1, day.dayNumber + (SUBJECT_SEED_OFFSETS[subj.id] ?? slotIdx * 13)),
+        setSeed: Math.max(1, day.dayNumber * 2 + idx + (SUBJECT_SEED_OFFSETS[subj.id] ?? 0)),
         paperCodeOrFilename: paperTitle,
         targetMode,
         defaultDurationMinutes: targetMode === 'Full 3-Hr Paper' ? 180 : 90,
         defaultMaxMarks: subj.defaultMaxMarks,
-        extraSets,
       });
     });
   }

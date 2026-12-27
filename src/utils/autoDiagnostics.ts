@@ -423,7 +423,7 @@ export function computeUnifiedAutoDiagnostics(params: {
   const achievements: AchievementItem[] = [
     {
       id: 'dec25-igniter',
-      title: 'Dec 25 Igniter',
+      title: 'Day 1 Igniter',
       desc: 'Start any PYQ, MCQ, or Planner slot',
       unlocked:
         scores.length >= 1 ||
@@ -618,7 +618,7 @@ export function computeUnifiedAutoDiagnostics(params: {
     );
   }
   if (interactiveSummary.plannerCompletedChecks === 0) {
-    actionNudges.push('Check off today’s Dec 25 Board Planner revision & daily PYQ set');
+    actionNudges.push('Check off today’s 95+ PYQ Planner blocks & marking-scheme audit');
   }
 
   const recentNotes = scores.filter((s) => s.mistakesNote.trim().length > 0).slice(0, 2);

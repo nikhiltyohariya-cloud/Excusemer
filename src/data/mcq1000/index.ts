@@ -6,7 +6,7 @@ import { PE_MCQS_200 } from './peMcqs';
 import { POLSCI_MCQS_200 } from './polSciMcqs';
 import { MegaMcqItem } from './types';
 
-export type { McqTuple, MegaMcqItem } from './types';
+export type { ExamYear23to26, McqFormat, McqTuple, MegaMcqItem } from './types';
 
 export const MCQ_1000_BY_SUBJECT: Record<ArtsSubjectId, MegaMcqItem[]> = {
   his: HISTORY_MCQS_200,

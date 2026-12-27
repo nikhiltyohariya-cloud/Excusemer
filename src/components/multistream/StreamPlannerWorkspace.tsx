@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  DAILY_95_BLUEPRINT,
   isHistoryPolSciConflict,
   PHASE_META,
   PreBoardPhase,
@@ -128,7 +129,7 @@ export function StreamPlannerWorkspace({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-5 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1222] dark:text-[#E5C158]">
-              CBSE Class 12 · {stream.name} · Dec 25, 2026 – Mar 27, 2027
+              CBSE Class 12 · {stream.name} · Dec 26, 2026 – Mar 27, 2027
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-[#1F080C] dark:text-[#FBF5E9]">
               {countdown.finished
@@ -156,7 +157,7 @@ export function StreamPlannerWorkspace({
                 className="min-w-[64px] sm:min-w-[74px] rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/30 bg-[#FAF7F2] dark:bg-[#160306] px-2.5 py-2.5 text-center"
               >
                 <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-[#7A1222] dark:text-[#E5C158] leading-none">
-                  {uOr(unit.value)}
+                  {unit.value}
                 </div>
                 <div className="mt-1 text-[10px] uppercase tracking-wider text-[#5C3B40] dark:text-[#D5BFA8]">
                   {unit.label}
@@ -292,7 +293,7 @@ export function StreamPlannerWorkspace({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#EFE5D7] dark:border-[#D4AF37]/15">
           <div className="space-y-0.5">
             <div className="text-xs font-bold text-[#1F080C] dark:text-[#FBF5E9]">
-              Daily Deep-Focus Study Blocks
+              Daily 95+ PYQ Study Blocks (~5.5 hrs/day)
             </div>
             <p className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
               Focus Block 1: <strong className="text-[#1F080C] dark:text-[#FBF5E9]">{activeSlot1Time}</strong> · Focus Block 2:{' '}
@@ -308,19 +309,39 @@ export function StreamPlannerWorkspace({
             {slot1NightMode ? (
               <>
                 <Moon className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
-                <span>Slot 1: {SLOT_1_NIGHT_TIME} (Switch to 10 AM)</span>
+                <span>Slot 1: {SLOT_1_NIGHT_TIME} (Switch to 9 AM)</span>
               </>
             ) : (
               <>
                 <Sun className="w-4 h-4 text-[#7A1222] dark:text-[#E5C158]" />
-                <span>Slot 1: {SLOT_1_DAY_TIME} (Switch to 10 PM)</span>
+                <span>Slot 1: {SLOT_1_DAY_TIME} (Switch to 8:30 PM)</span>
               </>
             )}
           </button>
         </div>
 
+        {/* Practical 4-Step Daily 95+ Blueprint */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {DAILY_95_BLUEPRINT.map((step) => (
+            <div
+              key={step.window}
+              className="rounded-xl border border-[#E5D8C5] dark:border-[#D4AF37]/20 bg-[#FAF7F2]/80 dark:bg-[#160306]/80 px-3 py-2.5 space-y-1"
+            >
+              <div className="font-mono tabular-nums text-[10px] font-semibold uppercase tracking-[0.08em] text-[#7A1222] dark:text-[#E5C158]">
+                {step.window}
+              </div>
+              <div className="text-xs font-bold text-[#1F080C] dark:text-[#FBF5E9]">
+                {step.title}
+              </div>
+              <p className="text-[11px] leading-relaxed text-[#5C3B40] dark:text-[#D5BFA8]">
+                {step.detail}
+              </p>
+            </div>
+          ))}
+        </div>
+
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* 3 Phase Filter Buttons + All */}
+          {/* 4 Phase Filter Buttons + All */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {PHASE_META.map((phase) => {
               const active = phaseFilter === phase.id;
@@ -400,7 +421,7 @@ export function StreamPlannerWorkspace({
         </div>
       </section>
 
-      {/* 4. Daily Schedule Cards (Dec 25, 2026 – Mar 27, 2027) */}
+      {/* 4. Daily Schedule Cards (Dec 26, 2026 – Mar 27, 2027) */}
       <section className="space-y-4">
         {filteredDays.map((day) => {
           const s1Checks = getSlotChecks(progress, day.dayNumber, 1);
@@ -440,6 +461,7 @@ export function StreamPlannerWorkspace({
                   </span>
                   <span className="text-xs text-[#5C3B40] dark:text-[#D5BFA8]">
                     · Day {day.dayNumber} · {phaseMeta?.shortLabel}
+                    {day.isBufferDay ? ' · Sunday Reset' : ''}
                     {isToday ? ' · Today' : ''}
                   </span>
                   {day.isExamDay && day.examSubjectToday && (
@@ -579,8 +601,4 @@ export function StreamPlannerWorkspace({
       </section>
     </div>
   );
-}
-
-function uOr(val: string) {
-  return val;
 }

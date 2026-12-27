@@ -5,8 +5,10 @@ import {
   CalendarDays,
   FileText,
   Gamepad2,
+  Layers,
   LayoutDashboard,
   Moon,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import { STREAMS, StreamId } from './data/multiStreamData';
@@ -68,6 +70,8 @@ import {
 import { EnglishGrammarLabWorkspace } from './components/multistream/EnglishGrammarLabWorkspace';
 import { StudyGamesWorkspace } from './components/games/StudyGamesWorkspace';
 import { ChapterRevisionMistakeWorkspace } from './components/multistream/ChapterRevisionMistakeWorkspace';
+import { SubjectiveAiHubWorkspace } from './components/multistream/SubjectiveAiHubWorkspace';
+import { McqSectionWorkspace } from './components/multistream/McqSectionWorkspace';
 
 const NAV_SECTIONS: {
   id: AppSection;
@@ -82,6 +86,18 @@ const NAV_SECTIONS: {
     icon: LayoutDashboard,
   },
   {
+    id: 'subjective',
+    desktopLabel: 'Subjective + AI',
+    mobileLabel: 'Subj+AI',
+    icon: Sparkles,
+  },
+  {
+    id: 'mcq',
+    desktopLabel: 'MCQs',
+    mobileLabel: 'MCQs',
+    icon: Layers,
+  },
+  {
     id: 'papers',
     desktopLabel: 'Board PYQs',
     mobileLabel: 'PYQs',
@@ -89,25 +105,25 @@ const NAV_SECTIONS: {
   },
   {
     id: 'planner',
-    desktopLabel: 'Board Planner',
+    desktopLabel: 'Planner',
     mobileLabel: 'Plan',
     icon: CalendarDays,
   },
   {
     id: 'revise',
-    desktopLabel: 'Topics & Mistakes',
+    desktopLabel: 'Mistakes',
     mobileLabel: 'Revise',
     icon: BookMarked,
   },
   {
     id: 'games',
-    desktopLabel: 'Study Games',
+    desktopLabel: 'Games',
     mobileLabel: 'Games',
     icon: Gamepad2,
   },
   {
     id: 'grammar',
-    desktopLabel: 'Grammar Lab',
+    desktopLabel: 'Grammar',
     mobileLabel: 'Gram',
     icon: BookOpenCheck,
   },
@@ -210,7 +226,7 @@ export default function App() {
 
   const handleNavigateSection = (
     nextSection: AppSection,
-    pyqLink?: { mode?: 'routine' | 'mega' | 'subj' | 'bank'; subjectId?: string; chapter?: string }
+    pyqLink?: { mode?: 'routine' | 'mega' | 'subj' | 'bank' | 'ai'; subjectId?: string; chapter?: string }
   ) => {
     if (nextSection === 'papers' && pyqLink) {
       setPyqNavRequest({
@@ -596,7 +612,7 @@ export default function App() {
 
             <nav
               aria-label="Primary sections"
-              className="hidden md:flex items-center gap-3.5 lg:gap-5 text-xs lg:text-sm font-medium"
+              className="hidden md:flex items-center gap-2.5 lg:gap-4 text-xs lg:text-sm font-medium overflow-x-auto"
             >
               {NAV_SECTIONS.map((item) => {
                 const isActive = section === item.id;
@@ -667,6 +683,89 @@ export default function App() {
             />
           )}
 
+          {section === 'subjective' && (
+            <SubjectiveAiHubWorkspace
+              practicedSubjectiveIds={pyqProgress.practicedSubjectiveIds}
+              needsRevisionIds={pyqProgress.subjectiveNeedsRevisionIds ?? []}
+              notes={pyqProgress.notes}
+              onTogglePracticed={(questionId) => {
+                setPyqProgress((prev) => {
+                  const exists = prev.practicedSubjectiveIds.includes(questionId);
+                  return {
+                    ...prev,
+                    practicedSubjectiveIds: exists
+                      ? prev.practicedSubjectiveIds.filter((id) => id !== questionId)
+                      : [...prev.practicedSubjectiveIds, questionId],
+                  };
+                });
+                touchStreak();
+              }}
+              onToggleNeedsRevision={(questionId) => {
+                setPyqProgress((prev) => {
+                  const list = prev.subjectiveNeedsRevisionIds ?? [];
+                  const exists = list.includes(questionId);
+                  return {
+                    ...prev,
+                    subjectiveNeedsRevisionIds: exists
+                      ? list.filter((id) => id !== questionId)
+                      : [...list, questionId],
+                  };
+                });
+                touchStreak();
+              }}
+              onUpdateNote={(questionId, text) => {
+                setPyqProgress((prev) => ({
+                  ...prev,
+                  notes: { ...prev.notes, [questionId]: text },
+                }));
+              }}
+              onClearScope={(questionIds) => {
+                const drop = new Set(questionIds);
+                setPyqProgress((prev) => ({
+                  ...prev,
+                  practicedSubjectiveIds: prev.practicedSubjectiveIds.filter(
+                    (id) => !drop.has(id)
+                  ),
+                  subjectiveNeedsRevisionIds: (
+                    prev.subjectiveNeedsRevisionIds ?? []
+                  ).filter((id) => !drop.has(id)),
+                }));
+              }}
+              onAddManualMistake={handleAddManualMistake}
+              onActivity={touchStreak}
+            />
+          )}
+
+          {section === 'mcq' && (
+            <McqSectionWorkspace
+              mcqAnswers={pyqProgress.mcqAnswers}
+              targetPercent={boardTargetPercent}
+              onSelectMcqOption={(questionId, selectedIndex, correctOptionIndex) => {
+                setPyqProgress((prev) => ({
+                  ...prev,
+                  mcqAnswers: {
+                    ...prev.mcqAnswers,
+                    [questionId]: {
+                      selectedIndex,
+                      isCorrect: selectedIndex === correctOptionIndex,
+                    },
+                  },
+                }));
+                touchStreak();
+              }}
+              onClearMcqAnswers={(questionIds) => {
+                setPyqProgress((prev) => {
+                  const nextMcqs = { ...prev.mcqAnswers };
+                  for (const id of questionIds) {
+                    delete nextMcqs[id];
+                  }
+                  return { ...prev, mcqAnswers: nextMcqs };
+                });
+              }}
+              onOpenMistakeBook={() => handleNavigateSection('revise')}
+            />
+          )}
+
           {section === 'papers' && (
             <StreamPyqPapersWorkspace
               stream={activeStream}
@@ -684,6 +783,7 @@ export default function App() {
               onUpdateTargetPercent={setBoardTargetPercent}
               onAddScore={handleAddSolverScore}
               onDeleteScore={handleDeleteSolverScore}
+              onAddManualMistake={handleAddManualMistake}
               onActivity={touchStreak}
             />
           )}
@@ -751,12 +851,12 @@ export default function App() {
           </div>
         </footer>
 
-        {/* Fixed Bottom Mobile Navigation Bar (6 Thumb Targets) */}
+        {/* Fixed Bottom Mobile Navigation Bar (Scrollable Thumb Targets) */}
         <nav
           aria-label="Mobile navigation"
           className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E5D8C5] dark:border-[#D4AF37]/25 bg-white/95 dark:bg-[#2B060B]/95 backdrop-blur-md pb-safe"
         >
-          <div className="grid grid-cols-6 h-[60px]">
+          <div className="flex items-stretch overflow-x-auto h-[60px]">
             {NAV_SECTIONS.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.id;
@@ -765,7 +865,7 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => handleNavigateSection(item.id)}
-                  className={`relative flex flex-col items-center justify-center gap-1 min-h-[54px] transition-colors cursor-pointer ${
+                  className={`relative flex-1 min-w-[54px] flex flex-col items-center justify-center gap-1 min-h-[54px] px-1 transition-colors cursor-pointer shrink-0 ${
                     isActive
                       ? 'text-[#7A1222] dark:text-[#E5C158]'
                       : 'text-[#5C3B40] dark:text-[#C5AE98]'
